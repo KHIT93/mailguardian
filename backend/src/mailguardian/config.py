@@ -35,6 +35,20 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
 
+    # Sessions
+    session_ttl_minutes: int = 60 * 24 * 7  # 7 days
+
+    # TOTP
+    totp_issuer: str = "MailGuardian"
+
+    # Passkeys (WebAuthn) relying party
+    rp_id: str = "localhost"
+    rp_origin: str = "http://localhost:3000"
+
+    # Scheduler
+    scheduler_enabled: bool = True
+    scheduler_tick_seconds: int = 30
+
 
 @lru_cache
 def get_settings() -> Settings:
