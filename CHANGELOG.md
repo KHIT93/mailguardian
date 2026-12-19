@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Fresh project scaffold on the `rebuild/tech-stack` branch.
-- Backend (`backend/`): uv-managed Python 3.13 project — FastAPI app factory,
+- Backend (`backend/`): uv-managed Python 3.12 project — FastAPI app factory,
   async SQLModel engine on PostgreSQL (psycopg 3), Alembic migrations with an
   initial `nodes` table, `MG_`-prefixed pydantic-settings configuration,
   health + nodes API endpoints, pytest suite and ruff linting.

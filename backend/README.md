@@ -5,7 +5,7 @@ Postfix + Rspamd mail gateway. Managed with [uv](https://docs.astral.sh/uv/).
 
 ## Requirements
 
-- Python 3.13+ (uv installs a managed interpreter automatically)
+- Python 3.12+ (uv installs a managed interpreter automatically)
 - PostgreSQL 16+ (run `docker compose up -d postgres redis` from the repo
   root for local development)
 

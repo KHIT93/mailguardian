@@ -1,0 +1,15 @@
+{
+    // Point the Python extension at the backend virtual environment
+    // (created by `uv sync`).
+    "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/bin/python",
+
+    // Tailwind CSS IntelliSense (recommended by Nuxt UI docs).
+    "files.associations": {
+        "*.css": "tailwindcss"
+    },
+    "editor.quickSuggestions": {
+        "strings": "on"
+    },
+    "tailwindCSS.classAttributes": ["class", "ui"],
+    "tailwindCSS.classFunctions": ["defineAppConfig"]
+}

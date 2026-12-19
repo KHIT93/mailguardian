@@ -12,7 +12,7 @@ no cloud calls, no per-user licensing.
 
 | Layer     | Technology                                            |
 | --------- | ----------------------------------------------------- |
-| Backend   | Python 3.13, FastAPI, SQLModel, Alembic (uv-managed)  |
+| Backend   | Python 3.12, FastAPI, SQLModel, Alembic (uv-managed)  |
 | Database  | PostgreSQL                                            |
 | Frontend  | Nuxt 4 + Nuxt UI v4 (Tailwind CSS v4)                 |
 | Mail core | Postfix (bare metal) + Rspamd (milter) + Redis        |
