@@ -38,7 +38,8 @@
             <UTable :loading="status != 'success'" :columns="columns" :data="data?.items">
                 <template #actions-cell="{ row }">
                     <UTooltip text="Edit entry">
-                        <UButton color="neutral" variant="ghost" icon="i-heroicons-pencil" :to="`/users/${row.original.uuid}/edit`" />
+                        <UButton color="primary" variant="ghost" icon="i-heroicons-pencil" :to="`/users/${row.original.uuid}/edit`" />
+                        <UButton color="warning" variant="ghost" icon="i-heroicons-key-20-solid" :to="`/users/${row.original.uuid}/reset-password`" />
                     </UTooltip>
                 </template>
                 <template #role-cell="{ getValue }">

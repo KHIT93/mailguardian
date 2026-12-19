@@ -84,7 +84,7 @@ class RecoveryCode(SQLModel):
 
 
 class ChangePassword(BaseModel):
-    current_password: str
+    current_password: str | None = Field(default=None)
     password: str
     confirm_password: str
     terminate_sessions: bool = Field(default=False)

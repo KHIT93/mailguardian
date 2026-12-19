@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const changePasswordSchema = z.object({
-    current_password: z.string(),
+    current_password: z.string().optional(),
     password: z.string(),
     confirm_password: z.string(),
     terminate_sessions: z.boolean().default(false)

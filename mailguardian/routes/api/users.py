@@ -1,21 +1,29 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlmodel import Session, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from sqlmodel import Session, delete, select
 
-from mailguardian.app.auth.utils import hash_password, validate_new_password
+from mailguardian.app.auth.utils import (
+    hash_password,
+    validate_new_password,
+    verify_password,
+)
 from mailguardian.app.dependencies import (
+    get_current_user,
     get_database_session,
     oauth2_scheme,
     requires_app_admin,
 )
 from mailguardian.app.http.pagination import paginate
 from mailguardian.app.models.domain import Domain
-from mailguardian.app.models.user import User
+from mailguardian.app.models.user import User, UserSession
+from mailguardian.app.schemas.audit_log import AuditAction
 from mailguardian.app.schemas.pagination import PaginatedResponse
+from mailguardian.app.schemas.user import ChangePassword, UserCreation
 from mailguardian.app.schemas.user import User as UserSchema
-from mailguardian.app.schemas.user import UserCreation
+from mailguardian.app.utils.audit import audit_interaction
 
 router = APIRouter(
     prefix='/users',
@@ -87,6 +95,51 @@ async def partial_update(db: Annotated[Session, Depends(get_database_session)], 
     db.refresh(res)
 
     return res
+
+
+@router.post('/{id}/password/change', summary='Change the password of the user', description='Changes the password of the selected user')
+async def change_password(db: Annotated[Session, Depends(get_database_session)], request: Request, authenticated_user: Annotated[User, Depends(get_current_user)], id: uuid.UUID, data: ChangePassword) -> None:
+    if not data.password == data.confirm_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Entered passwords do not match. Please ensure that they match and try again')
+
+    res: User = db.exec(select(User).where(User.uuid == id)).first()
+    try:
+        validate_new_password(data.password)
+    except ValueError as exc:
+        raise RequestValidationError(errors=[
+            {
+                'loc': [
+                    'body',
+                    'password'
+                ],
+                'msg': str(exc),
+                'type': 'ValueError'
+            }
+        ])
+
+    new_password: str = hash_password(data.password)
+    if new_password == res.password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='You cannot set your current password as the new one')
+
+    res.password = new_password
+
+    db.add(res)
+
+    audit_interaction(
+        action=AuditAction.DELETE,
+        model=User.__name__,
+        res_id=res.id,
+        actor_id=authenticated_user.id,
+        request=request,
+        message=f'{authenticated_user.email} changed the password for {res.email}({id})'
+    )
+
+    if data.terminate_sessions:
+        db.exec(delete(UserSession).where(UserSession.user_id == id))
+
+    db.commit()
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete('/{id}', response_model=User, summary='Delete a user', description='Deletes a user from the system, after which we will no longer process data for it')

@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
 # from mailguardian.app import api_routes, web_routes
@@ -24,7 +26,6 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
     # Init database
     # SQLModel.metadata.create_all(engine)
 
-
     yield
 
     # On Shutdown
@@ -44,6 +45,27 @@ app = FastAPI(
     },
     middleware=http_middleware
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validatipon_exception_handler(request: Request, exc: RequestValidationError):
+    errors: dict = {}
+    for error in exc.errors():
+        field: str = error['loc'][-1]
+        message: str = error['msg']
+        # if field in errors:
+        #     errors[field].append(message)
+        # else:
+        #     errors[field] = [message]
+        errors[field] = message
+
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={
+            'detail': 'Validation failed',
+            'errors': errors
+        }
+    )
 
 # for route in web_routes:
 # DO SOMETHING

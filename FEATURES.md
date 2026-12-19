@@ -1,0 +1,76 @@
+# Features we want to support
+- [] Feature parity with MailWatch, but without the legacy stuff such as MCP
+    - [] A place to see the registered messages
+        - [x] View headers
+        - [x] View SpamAssassin scoring details
+        - [x] View status from RBL
+        - [] Download blocked attachments
+        - [x] View message contents (neutralized to prevent fx. executing of embedded JavaScript)
+        - [x] Mark a message as Spam (False Negative), when it was not detected as such
+        - [x] Mark as message as Ham (False Positive), when it was filtered as spam
+        - [] Release a blocked message from quarantine
+        - [] Resend a stored message. Useful for cases where the message was for some reason not delivered
+        - [x] View if the message was scanned or not
+        - [x] View if the message was blocked by the internal block list
+        - [x] View if the message was allowed through the filter by the internal allow list
+        - [] Download stored messages as EML files (https://github.com/mailwatch/MailWatch/issues/1307)
+    - [x] A place to register blocked senders/hosts
+    - [x] A place to register allowed senders/hosts
+    - [] A place to see the MTA processing log for relayed messages
+        - [] MailWatch only supports seeing this related to processed messages, which we will also support
+        - [] In addition, since we register everything, we will provide an interface to see the entire processing log, but only allow it for admins
+    - [] A place to browse the quarantine within the filesystem
+    - [] A place to browse the messages that have been marked as stored based on dates
+    - [] An administrative dashboard to see how the system performs
+        - [] See status of MailScanner
+        - [] See status of Postfix MTA
+        - [] See status of MSMilter (If used)
+        - [] See system load averages
+        - [] See what is in the queues
+        - [] See how manage messages have been processed in realtime over the last hour
+        - [] See statistics for the current day
+        - [] A status page/card to see what software is installed and their versions
+            - [] This will include both the core components as well as any optional components, such as OpenDKIM and OpenDMARC
+    - [] A place for administrators to manage the mail queue
+    - [] Audit logging of interactions
+        - [] Log who is accessing administrative parts of the system
+        - [x] Log who performs actions on messages, such as marking as spam, marking as ham, blocking, allowing or requeue
+        - [x] Log who creates allowed senders/hosts
+        - [x] Log who creates blocked senders/hosts
+        - [x] Log when users sign in
+        - [x] Log failed log-in attempts
+        - [x] Provide an administrative interface to view the log 
+        - [] Provide options to filter the entries to search for specific actions performed by specific users
+    - [] Automated brute-force protection
+        - [] Using the audit log, deny IP-addresses access to the application after a configurable number of attempts
+    - [] Comprehensive reporting system
+        - [] Not yet determined what to support as this will be one of the last parts being built
+    - [] User Management
+        - [x] Provide an administrative interface for management of users
+        - [] Allow administrators to directly set new passwords
+        - [] Allow administrators to reset 2FA
+        - [] Allow administrators to reset Passkeys
+        - [] Allow administrators to designate users as administrators of one or more domain names
+    - [] Domain Management
+        - [x] Allow administrators to create domain names, for which we will process inbound/outbound messages
+        - [] Allow administrators to enable outbound email processing for existing domain names when sending from a list of allowed IP-addresses
+    - [] SpamAssassin Rules
+        - [] Allow administrators to pull in various sources of SpamAssassin rules and define their scores
+        - [] Allow administrators to define custom rules for SpamAssassin and define their scores
+    - [] GeoIP support
+        - [] Configure MaxMind GeoLite2 database processing
+        - [] Fetch MaxMind GeoLite2 database on a regular schedule or on-demand using a button
+        - [] Provide alternative using ipinfo.io
+- [x] MailScanner Perl Modules
+    - [x] Module to inject messages into the database
+        - [x] Inject the message details
+        - [x] Inject the headers as key-value pairs
+        - [x] Inject the SpamAssassin report as key-value pairs with a link to the descriptions
+    - [x] Module to control whether a message is to be scanned or not based on the email address or domain
+    - [x] Module to mark messages as spam/ham based on blocklist/allowlist entries
+- [] A comprehensive CLI tool to acompany the web app
+- [] A "plugin" system to dynamically enable management of services/tools that can enhance the filtering
+    - [] A plugin to manage DKIM signing and verification
+    - [] A plugin to manage DMARC reporting to senders
+    - [] A plugin to collect DMARC reports for domains using the app
+    - [] A plugin to manage greylisting (See eFa for an example)
