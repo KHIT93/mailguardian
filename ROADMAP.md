@@ -18,15 +18,15 @@ scratch around a **Postfix + Rspamd** core, with the console UX as the product.
 - **Fully local**: no cloud calls, no per-user licensing — the counterpoint to
   OpenEFA-style SaaS.
 
-## Phase 0 — Foundation *(this branch, in progress)*
+## Phase 0 — Foundation *(complete)*
 
 - [x] Fresh stack: uv-managed FastAPI + SQLModel backend, Nuxt 4 +
       Nuxt UI v4 frontend, PostgreSQL via Alembic.
 - [x] Dev infrastructure: `docker compose` with PostgreSQL and Redis.
 - [x] CI: backend lint/tests + frontend build.
-- [ ] Core schemas and endpoints: auth (tokens, TOTP/passkeys, sessions,
+- [x] Core schemas and endpoints: auth (tokens, TOTP/passkeys, sessions,
       recovery codes), users, domains, allow/block lists, messages.
-- [ ] Scheduler/task runner for ingestion and signal jobs.
+- [x] Scheduler/task runner for ingestion and signal jobs.
 
 ## Phase 1 — First end-to-end mail path
 

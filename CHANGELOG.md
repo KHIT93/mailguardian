@@ -24,3 +24,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - CI workflow: backend lint + tests, frontend build.
 - `ROADMAP.md` describing the rebuild phases toward the Postfix + Rspamd
   target architecture.
+- `AGENTS.md` and `_contrib/` (domain glossary, working conventions) for
+  developers and AI agents.
+- Phase 0 (foundation), tracked in GitHub issues #206–#219: auth with
+  Argon2 password hashing, token sessions, TOTP, passkeys and recovery
+  codes; first-run bootstrap and `mgctl` admin CLI; user and domain
+  administration with per-domain admins; allow/block lists with per-type
+  validation; audit log with sign-in/failure/policy records; the
+  engine-agnostic message model (messages, headers, scan reports, RBL
+  reports, transport log) in Alembic revision 0002; a DB-backed scheduler
+  with a sessions cleanup job; statistics endpoints for the Dashboard.
+  49 backend tests.
+- Frontend: the landing page shows live backend status.
