@@ -1,15 +1,12 @@
 """Node model: a host participating in the mail-gateway fleet."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime
 from sqlmodel import Field, SQLModel
 
-
-def utcnow() -> datetime:
-    """Return the current timezone-aware UTC time."""
-    return datetime.now(UTC)
+from mailguardian.utils import utcnow
 
 
 class Node(SQLModel, table=True):

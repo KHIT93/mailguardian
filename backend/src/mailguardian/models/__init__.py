@@ -4,6 +4,41 @@ Importing every model module here keeps ``SQLModel.metadata`` complete
 for Alembic and test table creation.
 """
 
+from mailguardian.models.audit import AuditLog
+from mailguardian.models.domain import Domain, UserDomain
+from mailguardian.models.list_entry import ListEntry
+from mailguardian.models.message import (
+    Message,
+    MessageHeader,
+    MessageRblReport,
+    MessageScanReport,
+    MessageTransportEntry,
+)
 from mailguardian.models.node import Node
+from mailguardian.models.task import SchedulerTask
+from mailguardian.models.user import (
+    RecoveryCode,
+    User,
+    UserSession,
+    WebauthnChallenge,
+    WebauthnCredential,
+)
 
-__all__ = ["Node"]
+__all__ = [
+    "AuditLog",
+    "Domain",
+    "ListEntry",
+    "Message",
+    "MessageHeader",
+    "MessageRblReport",
+    "MessageScanReport",
+    "MessageTransportEntry",
+    "Node",
+    "RecoveryCode",
+    "SchedulerTask",
+    "User",
+    "UserDomain",
+    "UserSession",
+    "WebauthnChallenge",
+    "WebauthnCredential",
+]
