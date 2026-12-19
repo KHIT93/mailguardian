@@ -1,0 +1,87 @@
+# Rebuild roadmap
+
+MailScanner is effectively unmaintained (~50k lines of Perl, the sole primary
+developer has left, and eFa shut down). MailGuardian has no production users
+yet, so the cost of dropping it is near zero: the project is rebuilt from
+scratch around a **Postfix + Rspamd** core, with the console UX as the product.
+
+## Guiding decisions
+
+- **Postfix + Rspamd core**; Rspamd owns the primary verdict via its milter.
+- **Postfix is never containerized in production** — bare metal/VM is the
+  flagship deployment; containers are the dev/homelab convenience path.
+- **The Signal Engine is additive only** — it adjusts quarantine weight,
+  annotates headers and thresholds on top of Rspamd's verdict; it never
+  delivers or rejects on its own in v1.
+- **Multi-node from day one at the schema level**; agents and multi-node UI
+  land in Phase 4.
+- **Fully local**: no cloud calls, no per-user licensing — the counterpoint to
+  OpenEFA-style SaaS.
+
+## Phase 0 — Foundation *(this branch, in progress)*
+
+- [x] Fresh stack: uv-managed FastAPI + SQLModel backend, Nuxt 4 +
+      Nuxt UI v4 frontend, PostgreSQL via Alembic.
+- [x] Dev infrastructure: `docker compose` with PostgreSQL and Redis.
+- [x] CI: backend lint/tests + frontend build.
+- [ ] Core schemas and endpoints: auth (tokens, TOTP/passkeys, sessions,
+      recovery codes), users, domains, allow/block lists, messages.
+- [ ] Scheduler/task runner for ingestion and signal jobs.
+
+## Phase 1 — First end-to-end mail path
+
+- [ ] Installer for the full stack (Postgres, Postfix bare metal, Rspamd in
+      milter mode + Redis, ClamAV via Rspamd, backend, frontend).
+- [ ] Milter integration: query Rspamd `/checkV2`, map metrics/symbols to the
+      message schema, enforce the resulting action.
+- [ ] Quarantine semantics: files + DB metadata per node layout.
+- [ ] Postfix + Rspamd log ingestion tasks.
+- [ ] UI: message list/detail showing Rspamd symbols and verdict reasons.
+- [ ] Test suite with teeth: ingestion mapping units, end-to-end
+      send/spam integration test, migration tests.
+- [ ] Real install docs (Debian 12 / Ubuntu LTS / AlmaLinux 9-10) with a
+      complete `/etc/rspamd/` local.d set maintained by this project.
+
+## Phase 2 — Policy and quarantine UX
+
+- [ ] Allow/block lists → Rspamd `settings`/`multimap` via Redis-backed maps,
+      applied live without Postfix restarts.
+- [ ] Quarantine browser: search, safe preview, release with re-scan, EML
+      download, bulk delete.
+- [ ] Learn spam/ham from quarantine via Rspamd `/learnspam|/learnham`.
+- [ ] Rule/symbol management UI with per-domain score thresholds.
+- [ ] Dashboards: volumes, held/quarantined, verdict-reason breakdowns,
+      per-domain views.
+- [ ] Audit log completeness for every release/learn/policy action.
+
+## Phase 3 — Signal Engine MVP
+
+- [ ] Signal runner as scheduler jobs consuming message metadata from
+      Postgres; every signal: name, score contribution, human-readable
+      explanation.
+- [ ] MVP signals: first-contact sender/domain, volume/timing anomaly,
+      auth-conflict (SPF/DKIM/DMARC pass with behavioral markers off).
+- [ ] Additive-only impact path; fully local heuristics, ONNX for small
+      models, no cloud API ever.
+- [ ] "Signals" panel on message detail with prose explanations.
+
+## Phase 4 — Multi-node, packaging, launch
+
+- [ ] Thin agent role of the same binary per extra node; metadata forwarding
+      and command dispatch via the scheduler; central console shows per-node
+      queue/stats.
+- [ ] Setup wizard in the SPA with safe defaults; versioned config +
+      Alembic upgrades.
+- [ ] Compose reference topology + images (Postfix documented bare metal).
+- [ ] GA launch: docs on mailguardian.org, CHANGELOG, migration helpers if
+      demand appears.
+
+## Watch items
+
+- **Rspamd API stability:** wrap all Rspamd HTTP calls in one narrow client
+  module so future API changes are a single-file fix.
+- **Inline milter latency:** monitor p95; revisit in-process scoring if it
+  climbs.
+- **Scope discipline:** Phase 3 is gated on Phase 2 being solid. The signal
+  engine earns attention; the console earns retention.
+- **Trademark:** name kept with a documented rename-escape plan.
