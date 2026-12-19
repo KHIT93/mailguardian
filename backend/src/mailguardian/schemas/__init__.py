@@ -1,5 +1,6 @@
 """API schemas (request/response models)."""
 
+from mailguardian.schemas.audit import AuditLogRead
 from mailguardian.schemas.auth import (
     BootstrapRequest,
     LoginRequest,
@@ -23,10 +24,12 @@ from mailguardian.schemas.domain import (
     DomainUpdate,
 )
 from mailguardian.schemas.health import Health
+from mailguardian.schemas.list_entry import ListEntryCreate, ListEntryRead
 from mailguardian.schemas.node import NodeCreate, NodeRead
 from mailguardian.schemas.user import UserCreate, UserRead, UserUpdate
 
 __all__ = [
+    "AuditLogRead",
     "BootstrapRequest",
     "DomainCreate",
     "DomainMemberCreate",
@@ -34,6 +37,8 @@ __all__ = [
     "DomainRead",
     "DomainUpdate",
     "Health",
+    "ListEntryCreate",
+    "ListEntryRead",
     "LoginRequest",
     "MeResponse",
     "NodeCreate",
