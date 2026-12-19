@@ -26,6 +26,12 @@ from mailguardian.schemas.domain import (
 from mailguardian.schemas.health import Health
 from mailguardian.schemas.list_entry import ListEntryCreate, ListEntryRead
 from mailguardian.schemas.node import NodeCreate, NodeRead
+from mailguardian.schemas.stats import (
+    DomainStats,
+    StatsSummary,
+    VerdictBreakdown,
+    VolumePoint,
+)
 from mailguardian.schemas.task import (
     SchedulerTaskCreate,
     SchedulerTaskRead,
@@ -40,6 +46,7 @@ __all__ = [
     "DomainMemberCreate",
     "DomainMemberRead",
     "DomainRead",
+    "DomainStats",
     "DomainUpdate",
     "Health",
     "ListEntryCreate",
@@ -56,6 +63,7 @@ __all__ = [
     "SchedulerTaskCreate",
     "SchedulerTaskRead",
     "SchedulerTaskUpdate",
+    "StatsSummary",
     "TokenResponse",
     "TotpRegisterResponse",
     "TotpVerifyRequest",
@@ -64,4 +72,6 @@ __all__ = [
     "UserDomainRead",
     "UserRead",
     "UserUpdate",
+    "VerdictBreakdown",
+    "VolumePoint",
 ]

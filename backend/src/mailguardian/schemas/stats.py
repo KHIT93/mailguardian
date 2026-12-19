@@ -1,0 +1,45 @@
+"""Statistics API schemas."""
+
+from pydantic import BaseModel
+
+
+class StatsSummary(BaseModel):
+    """System-wide totals for the Dashboard."""
+
+    messages_total: int
+    messages_today: int
+    quarantined_total: int
+    quarantined_today: int
+    allow_listed_total: int
+    block_listed_total: int
+    users_total: int
+    domains_total: int
+    nodes_total: int
+
+
+class VolumePoint(BaseModel):
+    """One day of processed-mail volume, split by Verdict."""
+
+    date: str  # YYYY-MM-DD (UTC)
+    total: int
+    deliver: int
+    quarantine: int
+    reject: int
+    add_header: int
+    other: int
+
+
+class VerdictBreakdown(BaseModel):
+    """How many messages received a given Verdict."""
+
+    verdict: str | None
+    count: int
+
+
+class DomainStats(BaseModel):
+    """Per-domain message volume over a time window."""
+
+    domain_id: int
+    domain_name: str
+    total: int
+    quarantined: int

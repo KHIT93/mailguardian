@@ -1,0 +1,138 @@
+"""Statistics endpoints for the Dashboard (GLOSSARY: Dashboard, Verdict)."""
+
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Query
+from sqlalchemy import and_, case, func
+from sqlmodel import select
+
+from mailguardian.api.deps import AdminUserDep, SessionDep
+from mailguardian.models import Domain, Message, Node, User
+from mailguardian.schemas.stats import (
+    DomainStats,
+    StatsSummary,
+    VerdictBreakdown,
+    VolumePoint,
+)
+from mailguardian.utils import utcnow
+
+router = APIRouter(prefix="/stats", tags=["stats"])
+
+VERDICT_BUCKETS = ("deliver", "quarantine", "reject", "add_header")
+
+
+def _today_cutoff() -> datetime:
+    return utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+@router.get("/summary")
+async def summary(_admin: AdminUserDep, session: SessionDep) -> StatsSummary:
+    """Totals for the admin Dashboard."""
+    today = _today_cutoff()
+
+    async def count(model, *conditions) -> int:  # noqa: ANN001
+        query = select(func.count()).select_from(model)
+        for condition in conditions:
+            query = query.where(condition)
+        return (await session.exec(query)).one()
+
+    return StatsSummary(
+        messages_total=await count(Message),
+        messages_today=await count(Message, Message.created_at >= today),
+        quarantined_total=await count(Message, Message.verdict == "quarantine"),
+        quarantined_today=await count(
+            Message,
+            Message.verdict == "quarantine",
+            Message.created_at >= today,
+        ),
+        allow_listed_total=await count(Message, Message.allow_listed.is_(True)),
+        block_listed_total=await count(Message, Message.block_listed.is_(True)),
+        users_total=await count(User),
+        domains_total=await count(Domain),
+        nodes_total=await count(Node),
+    )
+
+
+def _empty_bucket() -> dict[str, int]:
+    return {"total": 0, "deliver": 0, "quarantine": 0, "reject": 0, "add_header": 0, "other": 0}
+
+
+@router.get("/volumes")
+async def volumes(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    days: int = Query(default=7, ge=1, le=90),
+) -> list[VolumePoint]:
+    """Daily message volumes split by Verdict over the last N days.
+
+    Bucketing happens in Python: SQLite has no date_trunc and PostgreSQL
+    has no date(), so SQL-level truncation would not be dialect-neutral.
+    """
+    cutoff = utcnow() - timedelta(days=days)
+    rows = await session.exec(
+        select(Message.created_at, Message.verdict).where(Message.created_at >= cutoff)
+    )
+    buckets: dict[str, dict[str, int]] = {}
+    for created_at, verdict in rows.all():
+        date = created_at.date().isoformat()
+        bucket = buckets.setdefault(date, _empty_bucket())
+        bucket["total"] += 1
+        bucket[verdict if verdict in VERDICT_BUCKETS else "other"] += 1
+
+    points = []
+    now = utcnow()
+    for offset in range(days - 1, -1, -1):
+        date = (now - timedelta(days=offset)).date().isoformat()
+        bucket = buckets.get(date, _empty_bucket())
+        points.append(VolumePoint(date=date, **bucket))
+    return points
+
+
+@router.get("/verdicts")
+async def verdicts(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    days: int = Query(default=7, ge=1, le=90),
+) -> list[VerdictBreakdown]:
+    """Verdict breakdown over the last N days."""
+    cutoff = utcnow() - timedelta(days=days)
+    rows = await session.exec(
+        select(Message.verdict, func.count())
+        .where(Message.created_at >= cutoff)
+        .group_by(Message.verdict)
+    )
+    return [VerdictBreakdown(verdict=verdict, count=total) for verdict, total in rows.all()]
+
+
+@router.get("/domains")
+async def by_domain(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    days: int = Query(default=7, ge=1, le=90),
+) -> list[DomainStats]:
+    """Per-domain message volume and quarantine counts over the last N days."""
+    cutoff = utcnow() - timedelta(days=days)
+    rows = await session.exec(
+        select(
+            Domain.id,
+            Domain.name,
+            func.count(Message.id),
+            func.sum(case((Message.verdict == "quarantine", 1), else_=0)),
+        )
+        .join(
+            Message,
+            and_(Message.domain_id == Domain.id, Message.created_at >= cutoff),
+            isouter=True,
+        )
+        .group_by(Domain.id, Domain.name)
+        .order_by(Domain.id)
+    )
+    return [
+        DomainStats(
+            domain_id=domain_id,
+            domain_name=domain_name,
+            total=total or 0,
+            quarantined=int(quarantined or 0),
+        )
+        for domain_id, domain_name, total, quarantined in rows.all()
+    ]
