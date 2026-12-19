@@ -26,6 +26,11 @@ from mailguardian.schemas.domain import (
 from mailguardian.schemas.health import Health
 from mailguardian.schemas.list_entry import ListEntryCreate, ListEntryRead
 from mailguardian.schemas.node import NodeCreate, NodeRead
+from mailguardian.schemas.task import (
+    SchedulerTaskCreate,
+    SchedulerTaskRead,
+    SchedulerTaskUpdate,
+)
 from mailguardian.schemas.user import UserCreate, UserRead, UserUpdate
 
 __all__ = [
@@ -48,6 +53,9 @@ __all__ = [
     "PasskeyRead",
     "RecoveryCodesResponse",
     "RegenerateRecoveryRequest",
+    "SchedulerTaskCreate",
+    "SchedulerTaskRead",
+    "SchedulerTaskUpdate",
     "TokenResponse",
     "TotpRegisterResponse",
     "TotpVerifyRequest",

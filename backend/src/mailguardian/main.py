@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,12 +11,19 @@ from mailguardian import __version__
 from mailguardian.api.v1 import api_router
 from mailguardian.config import get_settings
 from mailguardian.db import engine
+from mailguardian.scheduler import start_runner
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Release database connections on shutdown."""
+    """Run the scheduler while the app is up; release connections on shutdown."""
+    settings = get_settings()
+    runner_task: asyncio.Task[None] | None = None
+    if settings.scheduler_enabled:
+        runner_task = start_runner(settings.scheduler_tick_seconds)
     yield
+    if runner_task is not None:
+        runner_task.cancel()
     await engine.dispose()
 
 
