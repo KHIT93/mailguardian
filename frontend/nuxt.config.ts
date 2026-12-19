@@ -6,4 +6,11 @@ export default defineNuxtConfig({
   modules: ['@nuxt/ui'],
 
   css: ['~/assets/css/main.css'],
+
+  runtimeConfig: {
+    public: {
+      // Backend API base URL (set NUXT_PUBLIC_API_BASE in production).
+      apiBase: 'http://localhost:8000',
+    },
+  },
 })

@@ -1,4 +1,13 @@
 <script setup lang="ts">
+const { data: health } = await useFetch<{ status: string; version: string }>(
+  '/api/v1/health',
+  {
+    baseURL: useRuntimeConfig().public.apiBase,
+    server: false,
+    lazy: true,
+  },
+)
+
 const stack = [
   {
     icon: 'i-lucide-server',
@@ -50,6 +59,28 @@ const statusColor = {
         no cloud calls, no per-user licensing.
       </p>
     </header>
+
+    <section>
+      <UCard>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2 font-semibold">
+            <UIcon name="i-lucide-activity" class="size-5" />
+            Backend status
+          </div>
+          <UBadge
+            :color="health?.status === 'ok' ? 'success' : 'error'"
+            variant="subtle"
+          >
+            {{ health ? (health.status === 'ok' ? 'online' : 'unreachable') : 'checking…' }}
+          </UBadge>
+        </div>
+        <p class="text-sm text-muted mt-2">
+          FastAPI control plane at
+          <code class="text-default">localhost:8000</code>
+          <span v-if="health?.version">— v{{ health.version }}</span>
+        </p>
+      </UCard>
+    </section>
 
     <section class="grid gap-4 sm:grid-cols-2">
       <UCard v-for="item in stack" :key="item.label">
