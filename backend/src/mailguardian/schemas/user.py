@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserRead(BaseModel):
@@ -20,3 +20,21 @@ class UserRead(BaseModel):
     totp_enabled: bool
     created_at: datetime
     updated_at: datetime
+
+
+class UserCreate(BaseModel):
+    """Administrator creating a user."""
+
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    name: str | None = None
+    is_admin: bool = False
+
+
+class UserUpdate(BaseModel):
+    """Administrator updating a user."""
+
+    name: str | None = None
+    is_admin: bool | None = None
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=8, max_length=128)

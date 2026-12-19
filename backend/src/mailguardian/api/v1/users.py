@@ -1,0 +1,184 @@
+"""User administration endpoints."""
+
+from fastapi import APIRouter, HTTPException, status
+from sqlmodel import select
+
+from mailguardian.api.deps import AdminUserDep, SessionDep
+from mailguardian.audit import log_action
+from mailguardian.models import RecoveryCode, User, WebauthnCredential
+from mailguardian.schemas.user import UserCreate, UserRead, UserUpdate
+from mailguardian.security import hash_password
+
+router = APIRouter(prefix="/users", tags=["users"])
+
+
+@router.get("")
+async def list_users(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    is_admin: bool | None = None,
+) -> list[UserRead]:
+    """List users, optionally filtered by role."""
+    query = select(User).order_by(User.id)  # type: ignore[attr-defined]
+    if is_admin is not None:
+        query = query.where(User.is_admin == is_admin)
+    users = (await session.exec(query)).all()
+    return [UserRead.model_validate(u) for u in users]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_user(payload: UserCreate, admin: AdminUserDep, session: SessionDep) -> UserRead:
+    """Create a user; passwords are hashed with Argon2id."""
+    email = payload.email.lower()
+    existing = (await session.exec(select(User).where(User.email == email))).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A user with this email already exists",
+        )
+    user = User(
+        email=email,
+        name=payload.name,
+        password_hash=hash_password(payload.password),
+        is_admin=payload.is_admin,
+    )
+    session.add(user)
+    await log_action(
+        session,
+        action="user.create",
+        actor_id=admin.id,
+        target_type="user",
+        target_id=user.id,
+        detail={"email": user.email, "is_admin": user.is_admin},
+    )
+    await session.commit()
+    await session.refresh(user)
+    return UserRead.model_validate(user)
+
+
+async def _get_user_or_404(session: SessionDep, user_id: int) -> User:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    return user
+
+
+@router.get("/{user_id}")
+async def get_user(user_id: int, _admin: AdminUserDep, session: SessionDep) -> UserRead:
+    """Fetch one user."""
+    return UserRead.model_validate(await _get_user_or_404(session, user_id))
+
+
+@router.patch("/{user_id}")
+async def update_user(
+    user_id: int, payload: UserUpdate, admin: AdminUserDep, session: SessionDep
+) -> UserRead:
+    """Update a user; direct password sets, role and active changes."""
+    user = await _get_user_or_404(session, user_id)
+
+    if user.id == admin.id and (
+        payload.is_admin is False or payload.is_active is False
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Administrators cannot demote or deactivate themselves",
+        )
+
+    changed = False
+    if payload.password is not None:
+        user.password_hash = hash_password(payload.password)
+        changed = True
+        await log_action(
+            session,
+            action="user.password_set",
+            actor_id=admin.id,
+            target_type="user",
+            target_id=user.id,
+        )
+    if payload.name is not None:
+        user.name = payload.name
+        changed = True
+    if payload.is_admin is not None:
+        user.is_admin = payload.is_admin
+        changed = True
+    if payload.is_active is not None:
+        user.is_active = payload.is_active
+        changed = True
+    if changed:
+        session.add(user)
+        await log_action(
+            session,
+            action="user.update",
+            actor_id=admin.id,
+            target_type="user",
+            target_id=user.id,
+        )
+        await session.commit()
+        await session.refresh(user)
+    return UserRead.model_validate(user)
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def deactivate_user(
+    user_id: int, admin: AdminUserDep, session: SessionDep
+) -> None:
+    """Deactivate a user: sessions stop working, history is preserved."""
+    user = await _get_user_or_404(session, user_id)
+    if user.id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Administrators cannot deactivate themselves",
+        )
+    user.is_active = False
+    session.add(user)
+    await log_action(
+        session,
+        action="user.deactivate",
+        actor_id=admin.id,
+        target_type="user",
+        target_id=user.id,
+    )
+    await session.commit()
+
+
+@router.delete("/{user_id}/totp", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_totp(user_id: int, admin: AdminUserDep, session: SessionDep) -> None:
+    """Reset a user's TOTP enrollment and recovery codes."""
+    user = await _get_user_or_404(session, user_id)
+    user.totp_secret = None
+    user.totp_enabled = False
+    session.add(user)
+    for code in (
+        await session.exec(select(RecoveryCode).where(RecoveryCode.user_id == user.id))
+    ).all():
+        await session.delete(code)
+    await log_action(
+        session,
+        action="user.totp_reset",
+        actor_id=admin.id,
+        target_type="user",
+        target_id=user.id,
+    )
+    await session.commit()
+
+
+@router.delete("/{user_id}/passkeys", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_passkeys(user_id: int, admin: AdminUserDep, session: SessionDep) -> None:
+    """Remove all of a user's passkeys."""
+    user = await _get_user_or_404(session, user_id)
+    for credential in (
+        await session.exec(
+            select(WebauthnCredential).where(WebauthnCredential.user_id == user.id)
+        )
+    ).all():
+        await session.delete(credential)
+    await log_action(
+        session,
+        action="user.passkeys_reset",
+        actor_id=admin.id,
+        target_type="user",
+        target_id=user.id,
+    )
+    await session.commit()
