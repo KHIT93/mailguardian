@@ -1131,6 +1131,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pyotp" },
     { name = "sqlmodel" },
+    { name = "that-depends", extra = ["fastapi"] },
     { name = "typer" },
     { name = "webauthn" },
 ]
@@ -1154,6 +1155,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "pyotp", specifier = ">=2.12.5" },
     { name = "sqlmodel", specifier = ">=0.0.51" },
+    { name = "that-depends", extras = ["fastapi"], specifier = ">=4.4.0" },
     { name = "typer", specifier = ">=0.29.5" },
     { name = "webauthn", specifier = ">=3.1.0" },
 ]
@@ -2143,6 +2145,23 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl", hash = "sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1", size = 81601, upload-time = "2026-12-19T14:19:31.431Z" },
+]
+
+[[package]]
+name = "that-depends"
+version = "4.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/27/e5/1766cd189caeb9fda432dbd66fba97c50bdd024016dc2e5b40023c1b0459/that_depends-4.4.0.tar.gz", hash = "sha256:b8298da69761e3de4ba64b587e2e3e3836abdbb9656d38ea363c7d93073acc96", size = 36424, upload-time = "2026-12-19T07:48:08.114Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/a5/f44b067ff10c667f23eee580d27d2ddd0f1683b995bff7c7898a867dbe31/that_depends-4.4.0-py3-none-any.whl", hash = "sha256:35bd9e85d17c93657361a78cc1563bac1001ccc0212a7eae55586ce11417768d", size = 47533, upload-time = "2026-12-19T07:48:07.18Z" },
+]
+
+[package.optional-dependencies]
+fastapi = [
+    { name = "fastapi" },
 ]
 
 [[package]]

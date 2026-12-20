@@ -56,12 +56,18 @@ class FakeRspamd:
         self.calls.append("check_v2")
         return result(self.action)
 
+    async def aclose(self) -> None:
+        self.calls.append("aclose")
+
 
 class ExplodingRspamd:
     """Stub client simulating Rspamd being down."""
 
     async def check_v2(self, raw: bytes, **kwargs: Any) -> RspamdCheckResult:
         raise AssertionError("Rspamd must not be called")
+
+    async def aclose(self) -> None:
+        pass
 
 
 def test_assemble_raw_reconstructs_message() -> None:
@@ -81,7 +87,7 @@ def run_process(db_url: str, tmp_path: Path, rspamd: Any, message_state: MilterM
             return await process_message(
                 message_state,
                 settings=settings,
-                rspamd=rspamd,
+                rspamd_factory=lambda: rspamd,
                 session_factory=factory,
             )
         finally:
@@ -126,6 +132,9 @@ def test_rspamd_unreachable_tempfails(db_url: str, tmp_path: Path) -> None:
             from mailguardian.services.rspamd import RspamdError
 
             raise RspamdError("connection refused")
+
+        async def aclose(self) -> None:
+            pass
 
     response = run_process(db_url, tmp_path, Down(), state())
     assert isinstance(response, ppm.TempFailWithCode)

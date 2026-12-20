@@ -22,14 +22,12 @@ from typing import Any
 
 import purepythonmilter as ppm
 
-from mailguardian.config import Settings, get_settings
-from mailguardian.db import session_factory
+from mailguardian.config import Settings
+from mailguardian.runtime import CoreContainer
 from mailguardian.services import ingestion
 from mailguardian.services.rspamd import (
     RspamdCheckResult,
-    RspamdClient,
     RspamdError,
-    make_rspamd_client,
 )
 
 logger = logging.getLogger(__name__)
@@ -75,13 +73,14 @@ async def process_message(
     state: MilterMessageState,
     *,
     settings: Settings,
-    rspamd: RspamdClient,
+    rspamd_factory: Any,
     session_factory: Any,
 ) -> Any:
     """One end-of-message decision; returns a purepythonmilter response.
 
     Separated from the protocol layer so the decision path is testable
-    without a socket.
+    without a socket. The Rspamd client is created lazily (allow- and
+    block-listed messages never call Rspamd) and closed after use.
     """
     raw = assemble_raw(state)
 
@@ -97,6 +96,7 @@ async def process_message(
 
         result: RspamdCheckResult | None = None
         if not policy.allow_listed and not policy.block_listed:
+            rspamd = rspamd_factory()
             try:
                 result = await rspamd.check_v2(
                     raw,
@@ -111,6 +111,8 @@ async def process_message(
                 return ppm.TempFailWithCode(
                     primary_code=(4, 5, 1), text="Mail filter temporarily unavailable"
                 )
+            finally:
+                await rspamd.aclose()
             if result.transient:
                 logger.info(
                     "Deferring message %s: Rspamd action %s",
@@ -170,7 +172,7 @@ async def process_with_safety(
         return await process_message(
             state,
             settings=settings,
-            rspamd=rspamd_factory(),
+            rspamd_factory=rspamd_factory,
             session_factory=session_factory,
         )
     except Exception:
@@ -264,13 +266,11 @@ def build_milter(
 def main() -> None:
     """Milter entry point: serve the configured socket."""
     logging.basicConfig(level=logging.INFO)
-    settings = get_settings()
+    settings = CoreContainer.settings.resolve_sync()
     app = build_milter(
         settings=settings,
-        rspamd_factory=lambda: make_rspamd_client(
-            base_url=settings.rspamd_url, password=settings.rspamd_password
-        ),
-        session_factory=session_factory,
+        rspamd_factory=CoreContainer.rspamd_client.resolve_sync,
+        session_factory=CoreContainer.session_factory.resolve_sync(),
     )
     logger.info(
         "MailGuardian milter listening on %s:%s (Rspamd at %s)",

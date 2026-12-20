@@ -7,12 +7,16 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from that_depends import container_context
+from that_depends.providers import DIContextMiddleware
 
 from mailguardian import __version__
 from mailguardian.api.v1 import api_router
 from mailguardian.config import get_settings
-from mailguardian.db import engine, session_factory
-from mailguardian.scheduler import start_runner
+from mailguardian.runtime import CoreContainer, session_factory_engine
+from mailguardian.scheduler import ensure_builtin_tasks, start_runner
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -21,20 +25,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     runner_task: asyncio.Task[None] | None = None
     if settings.scheduler_enabled:
-        from mailguardian.scheduler import ensure_builtin_tasks
-
         try:
-            async with session_factory() as session:
+            async with container_context(CoreContainer):
+                session = await CoreContainer.db_session()
                 await ensure_builtin_tasks(session)
         except Exception:  # noqa: BLE001 — boot even when the DB is down
-            logging.getLogger(__name__).warning(
-                "Could not provision built-in scheduler tasks", exc_info=True
-            )
+            logger.warning("Could not provision built-in scheduler tasks", exc_info=True)
         runner_task = start_runner(settings.scheduler_tick_seconds)
     yield
     if runner_task is not None:
         runner_task.cancel()
-    await engine.dispose()
+    await session_factory_engine(await CoreContainer.session_factory()).dispose()
 
 
 def create_app() -> FastAPI:
@@ -47,6 +48,8 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+    # Request-scoped contexts for the container's ContextResources.
+    app.add_middleware(DIContextMiddleware, CoreContainer)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

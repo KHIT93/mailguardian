@@ -18,9 +18,9 @@ from typing import Any
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from that_depends import container_context
 
 from mailguardian.config import get_settings
-from mailguardian.db import session_factory
 from mailguardian.models import (
     Message,
     MessageTransportEntry,
@@ -30,6 +30,7 @@ from mailguardian.models import (
 )
 from mailguardian.parsers.postfix import parse_postfix_line
 from mailguardian.parsers.rspamd import parse_rspamd_line
+from mailguardian.runtime import CoreContainer
 from mailguardian.utils import utcnow
 
 logger = logging.getLogger(__name__)
@@ -126,7 +127,8 @@ async def ensure_task(
 async def _runner_loop(tick_seconds: int) -> None:
     while True:
         try:
-            async with session_factory() as session:
+            async with container_context(CoreContainer):
+                session = await CoreContainer.db_session()
                 await run_due_tasks(session)
         except Exception:  # noqa: BLE001 — the loop must survive DB outages
             logger.exception("Scheduler tick failed")

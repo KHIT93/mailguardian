@@ -29,6 +29,16 @@ Conventions and gotchas for developers and AI agents. Complements
   `AdminUserDep`, `RspamdClientDep`). Routers are registered in
   `api/v1/__init__.py`. Business logic goes in `services/` (and
   `parsers/` for log lines), never in routers.
+- **One composition root: `runtime.py`** (that-depends). All wiring lives
+  on `CoreContainer` — settings and the session factory are Singletons,
+  DB sessions a ContextResource (one per request/job/CLI run via
+  `container_context`), Rspamd clients a Factory the caller closes.
+  Request dependencies through the Annotated aliases in `api/deps.py`
+  or `Provide[CoreContainer.x]` defaults; resolve imperatively with
+  `await CoreContainer.x()` (async) or `.resolve_sync()` (sync main()).
+  Never construct engines or clients inline, and never reintroduce a DI
+  container framework — the `next` branch's injector experiment is
+  retired on DX grounds.
 - **Tests run on a per-test SQLite file** (`db_url` fixture) with direct
   seeding through the `run_db` helper; the app's session dependency is
   overridden. Set `MG_TEST_DATABASE_URL` and the whole suite runs against

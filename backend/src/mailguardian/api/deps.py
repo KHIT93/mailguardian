@@ -1,4 +1,9 @@
-"""Shared FastAPI dependencies."""
+"""Shared FastAPI dependencies.
+
+Entity wiring comes from the composition root (``runtime.CoreContainer``);
+these Annotated aliases are how routes declare what they need. Request
+authentication stays native FastAPI on top of ``SessionDep``.
+"""
 
 from collections.abc import AsyncIterator
 from typing import Annotated
@@ -8,23 +13,27 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from mailguardian.config import get_settings
-from mailguardian.db import session_factory
 from mailguardian.models import User, UserSession
+from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_token
-from mailguardian.services.rspamd import RspamdClient, make_rspamd_client
+from mailguardian.services.rspamd import RspamdClient
 from mailguardian.utils import utcnow
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
-
-async def get_session() -> AsyncIterator[AsyncSession]:
-    """Yield a database session for the duration of a request."""
-    async with session_factory() as session:
-        yield session
+SessionDep = Annotated[AsyncSession, Depends(CoreContainer.db_session)]
 
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
+async def get_rspamd_client() -> AsyncIterator[RspamdClient]:
+    """A Rspamd client for one request; closed afterwards."""
+    client = await CoreContainer.rspamd_client()
+    try:
+        yield client
+    finally:
+        await client.aclose()
+
+
+RspamdClientDep = Annotated[RspamdClient, Depends(get_rspamd_client)]
 
 
 async def get_current_user(
@@ -77,18 +86,3 @@ async def get_current_admin(user: CurrentUserDep) -> User:
 
 
 AdminUserDep = Annotated[User, Depends(get_current_admin)]
-
-
-async def get_rspamd_client() -> AsyncIterator[RspamdClient]:
-    """A Rspamd client for one request; closed afterwards."""
-    settings = get_settings()
-    client = make_rspamd_client(
-        base_url=settings.rspamd_url, password=settings.rspamd_password
-    )
-    try:
-        yield client
-    finally:
-        await client.aclose()
-
-
-RspamdClientDep = Annotated[RspamdClient, Depends(get_rspamd_client)]

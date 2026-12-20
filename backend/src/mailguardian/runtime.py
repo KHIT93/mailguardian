@@ -1,0 +1,60 @@
+"""The composition root: one container for every entry point.
+
+API routes (through the Annotated aliases in ``api/deps.py``), the
+milter, the scheduler runner and ``mgctl`` all obtain their building
+blocks from ``CoreContainer``. Declare new dependencies as providers
+here; request them via ``Provide[CoreContainer.x]`` or a context block,
+and never construct engines or clients inline elsewhere.
+"""
+
+from collections.abc import AsyncIterator
+
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+from sqlmodel.ext.asyncio.session import AsyncSession
+from that_depends import BaseContainer, providers
+from that_depends.providers.context_resources import ContextScopes
+
+from mailguardian.config import Settings, get_settings
+from mailguardian.services.rspamd import RspamdClient, make_rspamd_client
+
+
+def build_session_factory(settings: Settings) -> async_sessionmaker[AsyncSession]:
+    """The async engine and session factory, built from settings."""
+    engine = create_async_engine(
+        settings.sqlalchemy_url,
+        echo=settings.debug,
+        pool_pre_ping=True,
+    )
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+def session_factory_engine(factory: async_sessionmaker[AsyncSession]) -> AsyncEngine:
+    """The engine behind a session factory (for shutdown disposal)."""
+    engine: AsyncEngine = factory.kw["bind"]
+    return engine
+
+
+async def open_db_session(
+    factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
+    """One database session per context: a request, a job, a CLI run."""
+    async with factory() as session:
+        yield session
+
+
+def build_rspamd_client(settings: Settings) -> RspamdClient:
+    """A fresh Rspamd client; the caller closes it."""
+    return make_rspamd_client(
+        base_url=settings.rspamd_url, password=settings.rspamd_password
+    )
+
+
+class CoreContainer(BaseContainer):
+    """Everything the application is wired from."""
+
+    default_scope = ContextScopes.ANY
+
+    settings = providers.Singleton(get_settings)
+    session_factory = providers.Singleton(build_session_factory, settings)
+    db_session = providers.ContextResource(open_db_session, session_factory)
+    rspamd_client = providers.Factory(build_rspamd_client, settings)

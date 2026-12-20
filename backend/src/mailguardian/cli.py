@@ -6,9 +6,10 @@ from pathlib import Path
 import typer
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
+from that_depends import container_context
 
-from mailguardian.db import session_factory
 from mailguardian.models import User
+from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_password
 
 app = typer.Typer(help="MailGuardian management CLI", no_args_is_help=True)
@@ -25,7 +26,8 @@ def create_admin(
     """Create a global administrator, or promote/reset an existing user."""
 
     async def _run() -> None:
-        async with session_factory() as session:
+        async with container_context(CoreContainer):
+            session = await CoreContainer.db_session()
             await _upsert_admin(session, email, password, name)
 
     asyncio.run(_run())

@@ -16,8 +16,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 os.environ.setdefault("MG_SCHEDULER_ENABLED", "false")
 
 from mailguardian import models  # noqa: F401,E402  (registers all tables)
-from mailguardian.api.deps import get_session  # noqa: E402
 from mailguardian.main import create_app  # noqa: E402
+from mailguardian.runtime import CoreContainer  # noqa: E402
 
 # Type alias: an async callable receiving a session, returning anything.
 SessionFn = Callable[[AsyncSession], Coroutine[Any, Any, Any]]
@@ -70,7 +70,7 @@ def client(db_url: str) -> Iterator[TestClient]:
             yield session
 
     app = create_app()
-    app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[CoreContainer.db_session] = override_session
 
     with TestClient(app) as test_client:
         yield test_client
