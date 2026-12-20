@@ -1,0 +1,17 @@
+[Unit]
+Description=MailGuardian API
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service
+
+[Service]
+Type=exec
+User=mailguardian
+Group=mailguardian
+WorkingDirectory=/opt/mailguardian/backend
+EnvironmentFile=/etc/mailguardian/backend.env
+ExecStart=/usr/local/bin/uv run --no-sync uvicorn mailguardian.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

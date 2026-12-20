@@ -1,0 +1,17 @@
+[Unit]
+Description=MailGuardian milter (Postfix → Rspamd, the single decision point)
+After=network.target rspamd.service mailguardian-api.service
+Wants=rspamd.service
+
+[Service]
+Type=exec
+User=mailguardian
+Group=mailguardian
+WorkingDirectory=/opt/mailguardian/backend
+EnvironmentFile=/etc/mailguardian/backend.env
+ExecStart=/usr/local/bin/uv run --no-sync mg-milter
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

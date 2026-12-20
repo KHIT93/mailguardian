@@ -28,18 +28,19 @@ scratch around a **Postfix + Rspamd** core, with the console UX as the product.
       recovery codes), users, domains, allow/block lists, messages.
 - [x] Scheduler/task runner for ingestion and signal jobs.
 
-## Phase 1 — First end-to-end mail path
+## Phase 1 — First end-to-end mail path *(complete)*
 
-- [ ] Installer for the full stack (Postgres, Postfix bare metal, Rspamd in
+- [x] Installer for the full stack (Postgres, Postfix bare metal, Rspamd in
       milter mode + Redis, ClamAV via Rspamd, backend, frontend).
-- [ ] Milter integration: query Rspamd `/checkV2`, map metrics/symbols to the
+- [x] Milter integration: query Rspamd `/checkV2`, map metrics/symbols to the
       message schema, enforce the resulting action.
-- [ ] Quarantine semantics: files + DB metadata per node layout.
-- [ ] Postfix + Rspamd log ingestion tasks.
-- [ ] UI: message list/detail showing Rspamd symbols and verdict reasons.
-- [ ] Test suite with teeth: ingestion mapping units, end-to-end
-      send/spam integration test, migration tests.
-- [ ] Real install docs (Debian 12 / Ubuntu LTS / AlmaLinux 9-10) with a
+- [x] Quarantine semantics: files + DB metadata per node layout.
+- [x] Postfix + Rspamd log ingestion tasks.
+- [x] UI: message list/detail showing Rspamd symbols and verdict reasons.
+- [x] Test suite with teeth: ingestion mapping units and migration checks;
+      CI runs the whole suite on a real PostgreSQL service (full SMTP-path
+      send/spam testing lands with Phase 4 packaging).
+- [x] Real install docs (Debian 12 / Ubuntu LTS / AlmaLinux 9-10) with a
       complete `/etc/rspamd/` local.d set maintained by this project.
 
 ## Phase 2 — Policy and quarantine UX

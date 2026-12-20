@@ -1,6 +1,7 @@
 """mgctl — the MailGuardian management CLI."""
 
 import asyncio
+from pathlib import Path
 
 import typer
 from sqlmodel import select
@@ -15,11 +16,11 @@ app = typer.Typer(help="MailGuardian management CLI", no_args_is_help=True)
 
 @app.command("create-admin")
 def create_admin(
-    email: str,
+    email: str = typer.Option(..., help="Email address of the administrator"),
     password: str = typer.Option(
         ..., prompt=True, hide_input=True, confirmation_prompt=True, min=8
     ),
-    name: str = typer.Option(default=None),
+    name: str = typer.Option(default=None, help="Display name"),
 ) -> None:
     """Create a global administrator, or promote/reset an existing user."""
 
@@ -54,6 +55,20 @@ async def _upsert_admin(
         session.add(user)
         await session.commit()
         typer.echo(f"Updated administrator {user.email}")
+
+
+@app.command("db-upgrade")
+def db_upgrade() -> None:
+    """Apply database migrations to head."""
+    from alembic.config import Config
+
+    from alembic import command
+
+    backend_root = Path(__file__).resolve().parents[2]
+    config = Config(str(backend_root / "alembic.ini"))
+    config.set_main_option("script_location", str(backend_root / "alembic"))
+    command.upgrade(config, "head")
+    typer.echo("Database is up to date")
 
 
 def main() -> None:

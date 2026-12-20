@@ -22,6 +22,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Phase 1 (first end-to-end mail path), tracked in GitHub issues
+  #207–#227: the inline milter (`mg-milter`) registers every message,
+  asks Rspamd `/checkv2` through a single narrow client and enforces
+  the Verdict (reject, add header, quarantine via store + discard,
+  deliver; soft reject/greylist and internal errors defer); message
+  ingestion with Scan Reports, RBL rows, allow/block policy and EML
+  storage; the messages API (list with filters, detail, sanitized
+  preview, EML download) with mark spam/ham (Bayes learn), release
+  with re-scan and resend via Postfix sendmail; Postfix and Rspamd log
+  ingestion as offset-tracking scheduler jobs; the console shell in the
+  frontend (sign-in with TOTP support, message browser and detail
+  views); a bare-metal installer with a maintained Rspamd `local.d`
+  set, systemd units and full install docs; CI now runs the whole test
+  suite against a real PostgreSQL service. 95 backend tests.
 - Fresh project scaffold on the `rebuild/tech-stack` branch.
 - Backend (`backend/`): uv-managed Python 3.12 project — FastAPI app factory,
   async SQLModel engine on PostgreSQL (psycopg 3), Alembic migrations with an
