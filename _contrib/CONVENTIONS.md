@@ -15,19 +15,26 @@ Conventions and gotchas for developers and AI agents. Complements
 - **Alembic takes its URL from app settings** (`alembic/env.py` reads the
   same `MG_DATABASE_SERVER/PORT/USER/PASSWORD/NAME` components as the app —
   a complete `MG_DATABASE_URL` override wins); `alembic.ini` stays
-  URL-free. Autogenerate needs a live
-  database — `docker compose up -d postgres` first — and offline review is
-  `uv run alembic upgrade head --sql`.
+  URL-free. Autogenerate needs a live database at head: with no Docker,
+  a scratch SQLite file works (`MG_DATABASE_URL=sqlite:///scratch.db uv
+  run alembic upgrade head && ... revision --autogenerate`); offline
+  review of PostgreSQL DDL is `uv run alembic upgrade <from>:<to> --sql`
+  — run it before committing any migration.
 - **Every new model must be imported in `models/__init__.py`.** Alembic's
   metadata and the test tables are built from that import; a model that is
   not imported is invisible to migrations.
 - **API layering is fixed:** tables in `models/<name>.py`, request/response
   shapes in `schemas/<name>.py`, routes in `api/v1/<resource>.py`, shared
-  dependencies in `api/deps.py` (`SessionDep`). Routers are registered in
-  `api/v1/__init__.py`.
-- **Tests run on in-memory SQLite** (see `tests/conftest.py`). Keep unit
-  tests dialect-neutral; PostgreSQL-specific behavior gets integration tests
-  once Phase 1 adds them. `ruff check .` and `pytest` both gate CI.
+  dependencies in `api/deps.py` (`SessionDep`, `CurrentUserDep`,
+  `AdminUserDep`, `RspamdClientDep`). Routers are registered in
+  `api/v1/__init__.py`. Business logic goes in `services/` (and
+  `parsers/` for log lines), never in routers.
+- **Tests run on a per-test SQLite file** (`db_url` fixture) with direct
+  seeding through the `run_db` helper; the app's session dependency is
+  overridden. Set `MG_TEST_DATABASE_URL` and the whole suite runs against
+  one PostgreSQL database instead, schema dropped and recreated per test —
+  that is exactly what CI does. Keep tests dialect-neutral so both modes
+  pass. `ruff check .` and `pytest` both gate CI.
 
 ## Frontend (`frontend/`)
 
@@ -52,3 +59,52 @@ Conventions and gotchas for developers and AI agents. Complements
   prose checklists.
 - **Postfix is never containerized in production**; the compose file is the
   dev convenience path and says so in its header.
+
+## Traps we have already hit
+
+Learned the hard way during Phases 0–1; check this list before debugging
+a "weird" failure:
+
+- **SQLModel 0.0.51 does not auto-map `list`/`dict` fields** to JSON
+  columns — every such field needs `sa_type=JSON` or model import fails
+  with "has no matching SQLAlchemy type".
+- **A field named `uuid` shadows the `uuid` module** inside the class
+  body: annotate with `UUID` imported directly (`from uuid import UUID`),
+  never `uuid.UUID`, or model definition explodes with
+  `'FieldInfo' object has no attribute 'UUID'`.
+- **Alembic autogenerate emits `sqlmodel.sql.sqltypes.AutoString` without
+  importing sqlmodel** — add `import sqlmodel` to every generated
+  migration or it fails at apply time.
+- **Alembic's configparser interpolates `%`** — URL-quoted database
+  passwords break migrations; `alembic/env.py` escapes it (see the
+  `%%` there before changing it).
+- **SQLAlchemy `.is_()` only works with `None`** — for nullable column
+  comparisons against values, branch the query instead of
+  `column.is_(value)`.
+- **pytest resolves fixtures by parameter name** — renaming a fixture
+  parameter to silence a linter breaks lookup; request the fixture under
+  its real name (or don't request it at all).
+- **The GitHub MCP creates unknown labels only on the no-parent issue
+  path**, and parallel issue creations race on the same new label —
+  bootstrap each new label once, sequentially, before batching.
+
+## Local development environment (this machine)
+
+Facts an agent needs to work and validate here:
+
+- **No Docker and no local Postfix/Rspamd.** The milter and Rspamd client
+  are validated at the service layer with fake transports; nothing here
+  can send real mail. Full SMTP-path testing is deferred to Phase 4
+  packaging (see ROADMAP).
+- **The real PostgreSQL is remote**: `backend/.env` points at it.
+  Validation loop used for Phases 0–1: create a scratch database on that
+  server, run the whole suite with `MG_TEST_DATABASE_URL`, then drop the
+  scratch database; apply real migrations with `mgctl db-upgrade` and
+  smoke-test the API with uvicorn + curl. Leave the dev database at
+  head with zero rows when done.
+- **`mgctl` is the operator CLI**: `mgctl create-admin --email …` (first
+  or promoted admin), `mgctl db-upgrade` (migrations from app settings).
+- **Frontend checks**: `npm run build` gates; `npm run preview` +
+  `curl localhost:3000` smoke-tests SSR pages. Kill stray preview
+  servers with `pkill -f "server/index[.]mjs"` (bracket it — a plain
+  pattern matches your own shell and kills it).

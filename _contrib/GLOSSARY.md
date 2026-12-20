@@ -31,6 +31,11 @@ _Avoid_: holding area, jail
 Delivering a quarantined message after a re-scan.
 _Avoid_: unblock, restore
 
+**Stored Message**:
+A copy of a registered message kept as an EML file under the message
+store; quarantined messages are always stored.
+_Avoid_: archive, saved copy
+
 **Re-scan**:
 Running Rspamd over a message again at release time, so the verdict can
 differ from the original one.

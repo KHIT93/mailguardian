@@ -27,3 +27,6 @@ MailScanner/PHP stack is gone.
 - The Signal Engine adjusts Rspamd's verdict (weights, flags, thresholds);
   it never delivers or rejects on its own.
 - Everything runs locally — no cloud calls, no per-user licensing.
+- MailGuardian is independent: study other products' public concepts if
+  needed, but never copy their branding or text, claim affiliation, or
+  integrate proprietary services at runtime.
