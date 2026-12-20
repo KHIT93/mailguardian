@@ -1,6 +1,7 @@
 """Application settings loaded from environment variables / a ``.env`` file."""
 
 from functools import lru_cache
+from urllib.parse import quote_plus
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -9,7 +10,7 @@ class Settings(BaseSettings):
     """Runtime configuration for the MailGuardian backend.
 
     Values can be set via environment variables prefixed with ``MG_``
-    (e.g. ``MG_DATABASE_URL``) or a ``.env`` file next to the backend.
+    (e.g. ``MG_DATABASE_SERVER``) or a ``.env`` file next to the backend.
     """
 
     model_config = SettingsConfigDict(
@@ -23,11 +24,16 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
 
-    # SQLAlchemy URL. The app uses the async psycopg driver; Alembic uses
-    # the same URL synchronously.
-    database_url: str = (
-        "postgresql+psycopg://mailguardian:mailguardian@localhost:5432/mailguardian"
-    )
+    # PostgreSQL connection components, assembled into the SQLAlchemy URL.
+    # Keeping them separate leaves room for other authentication means
+    # later (certificates, IAM, sockets) without breaking configuration.
+    database_server: str = "localhost"
+    database_port: int = 5432
+    database_user: str = "mailguardian"
+    database_password: str = "mailguardian"
+    database_name: str = "mailguardian"
+    # Complete URL override; wins over the components above.
+    database_url: str | None = None
 
     api_v1_prefix: str = "/api/v1"
     cors_origins: list[str] = [
@@ -48,6 +54,26 @@ class Settings(BaseSettings):
     # Scheduler
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        """The SQLAlchemy URL: the explicit override, or assembled components.
+
+        User and password are URL-quoted, so credentials may contain any
+        character. ``database_server`` may be a bare host, ``host:port``
+        or a bracketed IPv6 address.
+        """
+        if self.database_url:
+            return self.database_url
+        auth = f"{quote_plus(self.database_user)}:{quote_plus(self.database_password)}"
+        server = self.database_server
+        if server.startswith("["):
+            # Bracketed IPv6: append the port unless one is already given.
+            if "]" in server and not server.split("]", 1)[1].startswith(":"):
+                server = f"{server}:{self.database_port}"
+        elif ":" not in server:
+            server = f"{server}:{self.database_port}"
+        return f"postgresql+psycopg://{auth}@{server}/{self.database_name}"
 
 
 @lru_cache

@@ -13,7 +13,7 @@ Postfix + Rspamd mail gateway. Managed with [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync                        # create venv and install dependencies
-cp .env.example .env           # adjust MG_DATABASE_URL if needed
+cp .env.example .env           # adjust the MG_DATABASE_* settings if needed
 uv run alembic upgrade head    # apply database migrations
 uv run uvicorn mailguardian.main:app --reload
 ```

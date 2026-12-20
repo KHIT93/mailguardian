@@ -1,8 +1,9 @@
 """Alembic migration environment.
 
-The database URL is taken from application settings (``MG_DATABASE_URL``
-or ``backend/.env``) so migrations always target the same database as
-the application.
+The database URL is taken from application settings (``MG_DATABASE_*``
+component variables or a ``backend/.env`` file; a complete
+``MG_DATABASE_URL`` wins over the components) so migrations always
+target the same database as the application.
 """
 
 from alembic import context
@@ -15,7 +16,11 @@ from mailguardian.config import get_settings
 config = context.config
 
 if config.config_file_name is not None:
-    config.set_main_option("sqlalchemy.url", get_settings().database_url)
+    # Escape % for configparser interpolation; credentials are URL-quoted
+    # and may legitimately contain %xx sequences.
+    config.set_main_option(
+        "sqlalchemy.url", get_settings().sqlalchemy_url.replace("%", "%%")
+    )
 
 target_metadata = SQLModel.metadata
 

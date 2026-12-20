@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Database configuration is component-based: `MG_DATABASE_SERVER`,
+  `MG_DATABASE_PORT`, `MG_DATABASE_USER`, `MG_DATABASE_PASSWORD` and
+  `MG_DATABASE_NAME` are assembled into the SQLAlchemy URL (credentials
+  URL-quoted). A complete `MG_DATABASE_URL` still wins as an escape
+  hatch. Alembic escapes `%` for configparser so special-character
+  passwords work in migrations.
+
 ### Removed
 
 - The legacy MailScanner/PHP application and its installer: MailScanner is

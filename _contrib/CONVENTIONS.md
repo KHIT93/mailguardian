@@ -12,8 +12,10 @@ Conventions and gotchas for developers and AI agents. Complements
   loaded from `backend/.env`. Read settings via `get_settings()`; never read
   `os.environ` elsewhere. New settings get a line in `.env.example` the same
   commit they appear in.
-- **Alembic takes its URL from app settings** (`alembic/env.py` reads
-  `MG_DATABASE_URL`); `alembic.ini` stays URL-free. Autogenerate needs a live
+- **Alembic takes its URL from app settings** (`alembic/env.py` reads the
+  same `MG_DATABASE_SERVER/PORT/USER/PASSWORD/NAME` components as the app —
+  a complete `MG_DATABASE_URL` override wins); `alembic.ini` stays
+  URL-free. Autogenerate needs a live
   database — `docker compose up -d postgres` first — and offline review is
   `uv run alembic upgrade head --sql`.
 - **Every new model must be imported in `models/__init__.py`.** Alembic's

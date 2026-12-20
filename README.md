@@ -40,7 +40,7 @@ docker compose up -d postgres redis
 ```bash
 cd backend
 uv sync                        # create the venv and install dependencies
-cp .env.example .env           # adjust MG_DATABASE_URL if needed
+cp .env.example .env           # adjust the MG_DATABASE_* settings if needed
 uv run alembic upgrade head    # apply database migrations
 uv run uvicorn mailguardian.main:app --reload
 ```
