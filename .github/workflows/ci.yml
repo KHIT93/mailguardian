@@ -7,11 +7,29 @@ on:
 
 jobs:
   backend:
-    name: Backend (lint + tests)
+    name: Backend (lint, migrations, tests on PostgreSQL)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: mailguardian
+          POSTGRES_PASSWORD: mailguardian
+          POSTGRES_DB: mailguardian_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mailguardian"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MG_DATABASE_URL: postgresql+psycopg://mailguardian:mailguardian@localhost:5432/mailguardian_test
+      MG_TEST_DATABASE_URL: postgresql+psycopg://mailguardian:mailguardian@localhost:5432/mailguardian_test
+      MG_SCHEDULER_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
 
@@ -23,10 +41,16 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      - name: Apply migrations to the service database
+        run: uv run alembic upgrade head
+
+      - name: Check for model/migration drift
+        run: uv run alembic check
+
       - name: Lint
         run: uv run ruff check .
 
-      - name: Test
+      - name: Test (against PostgreSQL)
         run: uv run pytest
 
   frontend:

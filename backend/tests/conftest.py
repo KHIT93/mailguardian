@@ -30,13 +30,28 @@ async def _create_tables(db_url: str) -> None:
     await engine.dispose()
 
 
+async def _recreate_schema(db_url: str) -> None:
+    """Clean slate for shared-database mode (PostgreSQL in CI)."""
+    engine = create_async_engine(db_url)
+    async with engine.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.drop_all)
+        await conn.run_sync(SQLModel.metadata.create_all)
+    await engine.dispose()
+
+
 @pytest.fixture
 def db_url(tmp_path: Path) -> str:
-    """Per-test SQLite database file, with all tables created.
+    """Per-test database URL with all tables created.
 
-    Separate connections share the file, so the app and direct seeding
-    see the same data.
+    Defaults to a per-test SQLite file. Set ``MG_TEST_DATABASE_URL`` to
+    run the entire suite against one PostgreSQL database (each test
+    drops and recreates the schema) — that is what CI does, so every
+    test exercises production dialect semantics.
     """
+    override = os.environ.get("MG_TEST_DATABASE_URL")
+    if override:
+        asyncio.run(_recreate_schema(override))
+        return override
     url = f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"
     asyncio.run(_create_tables(url))
     return url
