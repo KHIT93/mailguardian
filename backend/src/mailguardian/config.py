@@ -51,6 +51,26 @@ class Settings(BaseSettings):
     rp_id: str = "localhost"
     rp_origin: str = "http://localhost:3000"
 
+    # Rspamd (GLOSSARY: the engine owning the Verdict)
+    rspamd_url: str = "http://localhost:11333"
+    rspamd_password: str | None = None
+
+    # Message storage: the milter writes every registered message as an
+    # EML file (and always keeps quarantined copies).
+    message_store_dir: str = "var/messages"
+    store_messages: bool = True
+
+    # Mail injection for release/resend via Postfix
+    sendmail_path: str = "/usr/sbin/sendmail"
+
+    # The inline milter (Postfix talks to this socket)
+    milter_host: str = "127.0.0.1"
+    milter_port: int = 9000
+
+    # Log ingestion sources (scheduler jobs read these)
+    postfix_log_path: str | None = None
+    rspamd_log_path: str | None = None
+
     # Scheduler
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30

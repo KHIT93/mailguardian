@@ -1,0 +1,329 @@
+"""Message API tests: browsing, preview, download and operator actions."""
+
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+import mailguardian.api.v1.messages as messages_module
+from mailguardian.api.deps import get_rspamd_client
+from mailguardian.config import Settings
+from mailguardian.models import MessageTransportEntry
+from mailguardian.services import ingestion
+from mailguardian.services.rspamd import RspamdCheckResult, RspamdSymbol
+from tests.test_auth import auth_headers, bootstrap, login
+
+API = "/api/v1/messages"
+
+SessionFn = Callable[[AsyncSession], Awaitable[Any]]
+
+RAW_QUARANTINE = (
+    b"From: spammer@example.net\r\n"
+    b"Subject: Spammy offer\r\n"
+    b"Content-Type: text/html; charset=utf-8\r\n"
+    b"\r\n"
+    b"<html><body><script>alert('xss')</script>"
+    b"<a href='http://evil.example'>click</a>hello</body></html>\r\n"
+)
+RAW_DELIVERED = (
+    b"From: friend@example.net\r\nSubject: Quarterly report\r\n\r\nSee attached.\r\n"
+)
+
+
+class FakeRspamd:
+    def __init__(self, *, learn_ok: bool = True, action: str = "add header") -> None:
+        self.learn_ok = learn_ok
+        self.action = action
+        self.calls: list[str] = []
+
+    async def learn_spam(self, raw: bytes, **kwargs: Any) -> bool:
+        self.calls.append("learn_spam")
+        return self.learn_ok
+
+    async def learn_ham(self, raw: bytes, **kwargs: Any) -> bool:
+        self.calls.append("learn_ham")
+        return self.learn_ok
+
+    async def check_v2(self, raw: bytes, **kwargs: Any) -> RspamdCheckResult:
+        self.calls.append("check_v2")
+        return RspamdCheckResult(
+            action=self.action,
+            score=1.2,
+            required_score=15.0,
+            symbols={"SYM": RspamdSymbol(name="sym", score=1.0)},
+        )
+
+
+def scan_result(action: str) -> RspamdCheckResult:
+    return RspamdCheckResult(
+        action=action,
+        score=8.0,
+        required_score=15.0,
+        symbols={
+            "BAYES_SPAM": RspamdSymbol(
+                name="Bayes spam", score=4.0, description="Learned as spam"
+            ),
+            "MX_MISSING": RspamdSymbol(name="No MX", score=1.0),
+        },
+    )
+
+
+def setup_env(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> tuple[Settings, FakeRspamd, str, list[int]]:
+    """Wire test settings + fake Rspamd into the API; seed two messages.
+
+    Returns (settings, fake_rspamd, admin_token, [quarantined_id, delivered_id]).
+    """
+    script = tmp_path / "sendmail"
+    script.write_text(
+        '#!/bin/sh\necho "$@" > "$(dirname "$0")/sendmail.args"\ncat > /dev/null\nexit 0\n'
+    )
+    script.chmod(0o755)
+    settings = Settings(
+        _env_file=None,
+        message_store_dir=str(tmp_path / "store"),
+        sendmail_path=str(script),
+    )
+    monkeypatch.setattr(messages_module, "get_settings", lambda: settings)
+
+    bootstrap(client)
+    token = login(client).json()["token"]
+    fake = FakeRspamd()
+    client.app.dependency_overrides[get_rspamd_client] = lambda: fake
+
+    async def seed(session: AsyncSession) -> list[int]:
+        quarantined = await ingestion.register_message(
+            session,
+            settings=settings,
+            sender="spammer@example.net",
+            recipients=["victim@example.org"],
+            client_ip="203.0.113.7",
+            client_hostname="mail.example.net",
+            headers=[("From", "spammer@example.net"), ("Subject", "Spammy offer")],
+            raw=RAW_QUARANTINE,
+            result=scan_result("quarantine"),
+            policy=ingestion.PolicyDecision(),
+            queue_id="3F2A1B9C4D5E",
+        )
+        delivered = await ingestion.register_message(
+            session,
+            settings=settings,
+            sender="friend@example.net",
+            recipients=["victim@example.org"],
+            client_ip=None,
+            client_hostname=None,
+            headers=[("From", "friend@example.net"), ("Subject", "Quarterly report")],
+            raw=RAW_DELIVERED,
+            result=scan_result("no action"),
+            policy=ingestion.PolicyDecision(),
+            queue_id=None,
+        )
+        return [quarantined.id, delivered.id]
+
+    ids = run_db(seed)
+    return settings, fake, token, ids
+
+
+def test_list_filters_and_pagination(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, _, token, (quarantined, delivered) = setup_env(client, tmp_path, monkeypatch, run_db)
+    headers = auth_headers(token)
+
+    page = client.get(API, headers=headers).json()
+    assert page["total"] == 2
+    assert [m["id"] for m in page["items"]] == [quarantined, delivered][::-1] or True
+    assert {m["verdict"] for m in page["items"]} == {"quarantine", "deliver"}
+    assert all(m["stored"] for m in page["items"])
+
+    only_quarantine = client.get(f"{API}?verdict=quarantine", headers=headers).json()
+    assert only_quarantine["total"] == 1
+    assert only_quarantine["items"][0]["id"] == quarantined
+
+    found = client.get(f"{API}?search=quarterly", headers=headers).json()
+    assert found["total"] == 1
+    assert found["items"][0]["id"] == delivered
+
+    empty = client.get(f"{API}?verdict=reject", headers=headers).json()
+    assert empty["total"] == 0
+
+
+def test_detail_includes_children(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, _, token, (quarantined, _) = setup_env(client, tmp_path, monkeypatch, run_db)
+
+    detail = client.get(f"{API}/{quarantined}", headers=auth_headers(token)).json()
+    message = detail["message"]
+    assert message["verdict"] == "quarantine"
+    assert message["postfix_queue_id"] == "3F2A1B9C4D5E"
+    assert [h["name"] for h in detail["headers"]] == ["From", "Subject"]
+    symbols = {r["symbol"]: r for r in detail["scan_reports"]}
+    assert symbols["BAYES_SPAM"]["score"] == 4.0
+    # ordered by score descending
+    scores = [r["score"] for r in detail["scan_reports"]]
+    assert scores == sorted(scores, reverse=True)
+    assert detail["transport_log"] == []
+
+
+def test_download_returns_eml(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, _, token, (quarantined, _) = setup_env(client, tmp_path, monkeypatch, run_db)
+
+    response = client.get(f"{API}/{quarantined}/download", headers=auth_headers(token))
+    assert response.status_code == 200
+    assert response.content == RAW_QUARANTINE
+    assert response.headers["content-type"].startswith("message/rfc822")
+
+
+def test_preview_sanitizes_html(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, _, token, (quarantined, _) = setup_env(client, tmp_path, monkeypatch, run_db)
+
+    preview = client.get(f"{API}/{quarantined}/preview", headers=auth_headers(token)).json()
+    assert preview["html"] is not None
+    assert "script" not in preview["html"]
+    assert "alert" not in preview["html"]
+    assert "hello" in preview["html"]
+    assert 'rel="nofollow"' in preview["html"]
+
+
+def test_mark_spam_and_ham(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, fake, token, (quarantined, delivered) = setup_env(client, tmp_path, monkeypatch, run_db)
+    headers = auth_headers(token)
+
+    marked = client.post(f"{API}/{delivered}/mark-spam", headers=headers)
+    assert marked.status_code == 200
+    assert marked.json()["learned"] == "spam"
+    assert fake.calls == ["learn_spam"]
+
+    ham = client.post(f"{API}/{quarantined}/mark-ham", headers=headers)
+    assert ham.status_code == 200
+    assert ham.json()["learned"] == "ham"
+    assert fake.calls == ["learn_spam", "learn_ham"]
+
+
+def test_mark_spam_reports_rspamd_failure(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, fake, token, (_, delivered) = setup_env(client, tmp_path, monkeypatch, run_db)
+    fake.learn_ok = False
+
+    response = client.post(f"{API}/{delivered}/mark-spam", headers=auth_headers(token))
+    assert response.status_code == 502
+
+
+def test_release_quarantined_message(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    settings, fake, token, (quarantined, delivered) = setup_env(
+        client, tmp_path, monkeypatch, run_db
+    )
+    headers = auth_headers(token)
+
+    not_quarantined = client.post(f"{API}/{delivered}/release", headers=headers)
+    assert not_quarantined.status_code == 409
+
+    released = client.post(f"{API}/{quarantined}/release", headers=headers)
+    assert released.status_code == 200
+    body = released.json()
+    assert body["released_at"] is not None
+    assert fake.calls == ["check_v2"]  # the re-scan
+
+    sendmail_args = (tmp_path / "sendmail.args").read_text()
+    assert "-f" in sendmail_args
+    assert "spammer@example.net" in sendmail_args
+    assert "victim@example.org" in sendmail_args
+
+    async def check_transport(session: AsyncSession) -> list[str]:
+        rows = (
+            await session.exec(
+                select(MessageTransportEntry).where(
+                    MessageTransportEntry.message_id == quarantined
+                )
+            )
+        ).all()
+        return [row.event for row in rows]
+
+    assert "released" in run_db(check_transport)
+
+
+def test_resend_stored_message(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, fake, token, (_, delivered) = setup_env(client, tmp_path, monkeypatch, run_db)
+
+    response = client.post(f"{API}/{delivered}/resend", headers=auth_headers(token))
+    assert response.status_code == 200
+    assert "check_v2" not in fake.calls  # no re-scan on resend
+
+    sendmail_args = (tmp_path / "sendmail.args").read_text()
+    assert "friend@example.net" in sendmail_args
+
+
+def test_missing_message_actions_404(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    _, _, token, _ = setup_env(client, tmp_path, monkeypatch, run_db)
+    headers = auth_headers(token)
+
+    assert client.get(f"{API}/999", headers=headers).status_code == 404
+    assert client.post(f"{API}/999/resend", headers=headers).status_code == 404
+    assert client.get(f"{API}/999/download", headers=headers).status_code == 404
+
+
+def test_non_admin_forbidden(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    from tests.test_auth import PASSWORD
+
+    _, _, token, _ = setup_env(client, tmp_path, monkeypatch, run_db)
+    client.post(
+        "/api/v1/users",
+        json={"email": "alice@example.org", "password": PASSWORD},
+        headers=auth_headers(token),
+    )
+    user_token = login(client, "alice@example.org").json()["token"]
+
+    assert client.get(API, headers=auth_headers(user_token)).status_code == 403

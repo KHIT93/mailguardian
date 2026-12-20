@@ -1,0 +1,363 @@
+"""Message endpoints: browsing, previewing and acting on registered mail."""
+
+import email
+import email.policy
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import FileResponse
+from lxml_html_clean import Cleaner
+from sqlalchemy import func, or_
+from sqlmodel import select
+
+from mailguardian.api.deps import AdminUserDep, RspamdClientDep, SessionDep
+from mailguardian.audit import log_action
+from mailguardian.config import get_settings
+from mailguardian.models import (
+    Message,
+    MessageHeader,
+    MessageRblReport,
+    MessageScanReport,
+    MessageTransportEntry,
+)
+from mailguardian.schemas.message import (
+    MessageDetail,
+    MessageHeaderRead,
+    MessagePage,
+    MessagePreview,
+    MessageRblRead,
+    MessageRead,
+    MessageScanReportRead,
+    MessageTransportRead,
+)
+from mailguardian.services import delivery, ingestion
+from mailguardian.utils import utcnow
+
+router = APIRouter(prefix="/messages", tags=["messages"])
+
+_HTML_CLEANER = Cleaner(
+    scripts=True,
+    javascript=True,
+    links=True,
+    add_nofollow=True,
+    page_structure=False,
+    safe_attrs_only=False,
+)
+
+
+async def _get_message_or_404(session: SessionDep, message_id: int) -> Message:
+    message = await session.get(Message, message_id)
+    if message is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Message not found"
+        )
+    return message
+
+
+def _stored_file(message: Message) -> Path:
+    if message.stored_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This message was not stored",
+        )
+    path = ingestion.store_file_path(get_settings(), message.stored_path)
+    if not path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The stored message file is missing",
+        )
+    return path
+
+
+def _search_condition(search: str):
+    like = f"%{search.lower()}%"
+    return or_(
+        func.lower(Message.sender).like(like),
+        func.lower(Message.subject).like(like),
+    )
+
+
+@router.get("")
+async def list_messages(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    verdict: str | None = None,
+    domain_id: int | None = None,
+    search: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> MessagePage:
+    """Browse registered messages, newest first."""
+    query = select(Message).order_by(  # type: ignore[attr-defined]
+        Message.received_at.desc(), Message.id.desc()
+    )
+    count_query = select(func.count()).select_from(Message)
+    if verdict is not None:
+        query = query.where(Message.verdict == verdict)
+        count_query = count_query.where(Message.verdict == verdict)
+    if domain_id is not None:
+        query = query.where(Message.domain_id == domain_id)
+        count_query = count_query.where(Message.domain_id == domain_id)
+    if search:
+        condition = _search_condition(search)
+        query = query.where(condition)
+        count_query = count_query.where(condition)
+
+    total = (await session.exec(count_query)).one()
+    messages = (await session.exec(query.offset(offset).limit(limit))).all()
+    return MessagePage(
+        items=[MessageRead.from_message(m) for m in messages],
+        total=int(total),
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/{message_id}")
+async def get_message(message_id: int, _admin: AdminUserDep, session: SessionDep) -> MessageDetail:
+    """Everything about one message."""
+    message = await _get_message_or_404(session, message_id)
+    headers = (
+        await session.exec(
+            select(MessageHeader)
+            .where(MessageHeader.message_id == message.id)
+            .order_by(MessageHeader.position)
+        )
+    ).all()
+    scan_reports = (
+        await session.exec(
+            select(MessageScanReport)
+            .where(MessageScanReport.message_id == message.id)
+            .order_by(MessageScanReport.score.desc())  # type: ignore[attr-defined]
+        )
+    ).all()
+    rbl_reports = (
+        await session.exec(
+            select(MessageRblReport).where(MessageRblReport.message_id == message.id)
+        )
+    ).all()
+    transport = (
+        await session.exec(
+            select(MessageTransportEntry)
+            .where(MessageTransportEntry.message_id == message.id)
+            .order_by(MessageTransportEntry.occurred_at)
+        )
+    ).all()
+    return MessageDetail(
+        message=MessageRead.from_message(message),
+        headers=[MessageHeaderRead.model_validate(h) for h in headers],
+        scan_reports=[MessageScanReportRead.model_validate(r) for r in scan_reports],
+        rbl_reports=[MessageRblRead.model_validate(r) for r in rbl_reports],
+        transport_log=[MessageTransportRead.model_validate(t) for t in transport],
+    )
+
+
+@router.get("/{message_id}/download")
+async def download_message(
+    message_id: int, _admin: AdminUserDep, session: SessionDep
+) -> FileResponse:
+    """Download the stored EML (GLOSSARY: download as EML)."""
+    message = await _get_message_or_404(session, message_id)
+    path = _stored_file(message)
+    return FileResponse(
+        path,
+        media_type="message/rfc822",
+        filename=f"{message.uuid}.eml",
+    )
+
+
+@router.get("/{message_id}/preview")
+async def preview_message(
+    message_id: int, _admin: AdminUserDep, session: SessionDep
+) -> MessagePreview:
+    """Sanitized body parts for safe display (no scripts, no events)."""
+    message = await _get_message_or_404(session, message_id)
+    path = _stored_file(message)
+    parsed = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
+    text: str | None = None
+    html: str | None = None
+    for part in parsed.walk():
+        content_type = part.get_content_type()
+        if content_type == "text/plain" and text is None:
+            try:
+                text = part.get_content()
+            except Exception:  # noqa: BLE001 — decode errors must not 500
+                text = None
+        elif content_type == "text/html" and html is None:
+            try:
+                html = _HTML_CLEANER.clean_html(part.get_content())
+            except Exception:  # noqa: BLE001
+                html = None
+    return MessagePreview(text=text, html=html)
+
+
+async def _learn_as(
+    message: Message,
+    session: SessionDep,
+    admin_id: int,
+    *,
+    learned: str,
+    learn_call,  # noqa: ANN001
+) -> MessageRead:
+    path = _stored_file(message)
+    raw = path.read_bytes()
+    learned_ok = await learn_call(
+        raw,
+        sender=message.sender,
+        recipients=list(message.recipients),
+        client_ip=message.client_ip,
+    )
+    if not learned_ok:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Rspamd rejected the learn request",
+        )
+    message.learned = learned
+    session.add(message)
+    await log_action(
+        session,
+        action=f"message.learned_{learned}",
+        actor_id=admin_id,
+        target_type="message",
+        target_id=message.id,
+    )
+    await session.commit()
+    await session.refresh(message)
+    return MessageRead.from_message(message)
+
+
+@router.post("/{message_id}/mark-spam")
+async def mark_spam(
+    message_id: int, admin: AdminUserDep, session: SessionDep, rspamd: RspamdClientDep
+) -> MessageRead:
+    """Mark a False Negative as spam (GLOSSARY: Learn)."""
+    message = await _get_message_or_404(session, message_id)
+    return await _learn_as(
+        message,
+        session,
+        admin.id,
+        learned="spam",
+        learn_call=rspamd.learn_spam,
+    )
+
+
+@router.post("/{message_id}/mark-ham")
+async def mark_ham(
+    message_id: int, admin: AdminUserDep, session: SessionDep, rspamd: RspamdClientDep
+) -> MessageRead:
+    """Mark a False Positive as ham (GLOSSARY: Learn)."""
+    message = await _get_message_or_404(session, message_id)
+    return await _learn_as(
+        message,
+        session,
+        admin.id,
+        learned="ham",
+        learn_call=rspamd.learn_ham,
+    )
+
+
+@router.post("/{message_id}/release")
+async def release_message(
+    message_id: int,
+    admin: AdminUserDep,
+    session: SessionDep,
+    rspamd: RspamdClientDep,
+) -> MessageRead:
+    """Release a quarantined message: re-scan, then deliver (GLOSSARY: Release)."""
+    message = await _get_message_or_404(session, message_id)
+    if message.verdict != "quarantine":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only quarantined messages can be released",
+        )
+    path = _stored_file(message)
+    raw = path.read_bytes()
+
+    rescan = await rspamd.check_v2(
+        raw,
+        sender=message.sender,
+        recipients=list(message.recipients),
+        client_ip=message.client_ip,
+        queue_id=message.postfix_queue_id,
+    )
+    settings = get_settings()
+    injected = await delivery.requeue(
+        raw,
+        sender=message.sender,
+        recipients=list(message.recipients),
+        sendmail_path=settings.sendmail_path,
+    )
+    if not injected:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Postfix did not accept the released message",
+        )
+    message.released_at = utcnow()
+    session.add(message)
+    session.add(
+        MessageTransportEntry(
+            message_id=message.id,
+            postfix_queue_id=message.postfix_queue_id,
+            event="released",
+            detail=(
+                f"re-scan action={rescan.action} "
+                f"score={rescan.score}/{rescan.required_score}"
+            ),
+        )
+    )
+    await log_action(
+        session,
+        action="message.released",
+        actor_id=admin.id,
+        target_type="message",
+        target_id=message.id,
+        detail={
+            "rescan_action": rescan.action,
+            "rescan_score": rescan.score,
+            "recipients": list(message.recipients),
+        },
+    )
+    await session.commit()
+    await session.refresh(message)
+    return MessageRead.from_message(message)
+
+
+@router.post("/{message_id}/resend")
+async def resend_message(
+    message_id: int, admin: AdminUserDep, session: SessionDep
+) -> MessageRead:
+    """Resend a stored message that never delivered (GLOSSARY: Resend)."""
+    message = await _get_message_or_404(session, message_id)
+    path = _stored_file(message)
+    raw = path.read_bytes()
+    settings = get_settings()
+    injected = await delivery.requeue(
+        raw,
+        sender=message.sender,
+        recipients=list(message.recipients),
+        sendmail_path=settings.sendmail_path,
+    )
+    if not injected:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Postfix did not accept the message for resending",
+        )
+    session.add(
+        MessageTransportEntry(
+            message_id=message.id,
+            postfix_queue_id=message.postfix_queue_id,
+            event="resent",
+            detail="re-injected without re-scan",
+        )
+    )
+    await log_action(
+        session,
+        action="message.resent",
+        actor_id=admin.id,
+        target_type="message",
+        target_id=message.id,
+        detail={"recipients": list(message.recipients)},
+    )
+    await session.commit()
+    await session.refresh(message)
+    return MessageRead.from_message(message)

@@ -48,7 +48,16 @@ class Message(SQLModel, table=True):
     scanned: bool = Field(default=False)
     allow_listed: bool = Field(default=False)
     block_listed: bool = Field(default=False)
-    quarantine_path: str | None = None
+    # Path of the stored EML file, relative to the message store root.
+    stored_path: str | None = None
+    # Marks from operator feedback: "spam" | "ham" (GLOSSARY: Learn)
+    learned: str | None = None
+    released_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),
+    )
+    # Postfix queue id for Transport Log correlation.
+    postfix_queue_id: str | None = Field(default=None, index=True)
 
 
 class MessageHeader(SQLModel, table=True):
@@ -91,12 +100,22 @@ class MessageRblReport(SQLModel, table=True):
 
 
 class MessageTransportEntry(SQLModel, table=True):
-    """One Postfix relay attempt for a message (GLOSSARY: Transport Log)."""
+    """One Postfix relay attempt for a message (GLOSSARY: Transport Log).
+
+    ``message_id`` is set when the entry can be correlated to a
+    registered message via its Postfix queue id; otherwise the entry is
+    kept for the admin-only full processing log.
+    """
 
     __tablename__ = "message_transport_log"
 
     id: int | None = Field(default=None, primary_key=True)
-    message_id: int = Field(foreign_key="messages.id", index=True)
+    message_id: int | None = Field(
+        default=None,
+        foreign_key="messages.id",
+        index=True,
+    )
+    postfix_queue_id: str | None = Field(default=None, index=True)
     occurred_at: datetime = Field(
         default_factory=utcnow,
         index=True,

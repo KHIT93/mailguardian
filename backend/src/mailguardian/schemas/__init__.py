@@ -25,6 +25,16 @@ from mailguardian.schemas.domain import (
 )
 from mailguardian.schemas.health import Health
 from mailguardian.schemas.list_entry import ListEntryCreate, ListEntryRead
+from mailguardian.schemas.message import (
+    MessageDetail,
+    MessageHeaderRead,
+    MessagePage,
+    MessagePreview,
+    MessageRblRead,
+    MessageRead,
+    MessageScanReportRead,
+    MessageTransportRead,
+)
 from mailguardian.schemas.node import NodeCreate, NodeRead
 from mailguardian.schemas.stats import (
     DomainStats,
@@ -52,6 +62,14 @@ __all__ = [
     "ListEntryCreate",
     "ListEntryRead",
     "LoginRequest",
+    "MessageDetail",
+    "MessageHeaderRead",
+    "MessagePage",
+    "MessagePreview",
+    "MessageRblRead",
+    "MessageRead",
+    "MessageScanReportRead",
+    "MessageTransportRead",
     "MeResponse",
     "NodeCreate",
     "NodeRead",

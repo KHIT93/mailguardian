@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from mailguardian import __version__
 from mailguardian.api.v1 import api_router
 from mailguardian.config import get_settings
-from mailguardian.db import engine
+from mailguardian.db import engine, session_factory
 from mailguardian.scheduler import start_runner
 
 
@@ -20,6 +21,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     runner_task: asyncio.Task[None] | None = None
     if settings.scheduler_enabled:
+        from mailguardian.scheduler import ensure_builtin_tasks
+
+        try:
+            async with session_factory() as session:
+                await ensure_builtin_tasks(session)
+        except Exception:  # noqa: BLE001 — boot even when the DB is down
+            logging.getLogger(__name__).warning(
+                "Could not provision built-in scheduler tasks", exc_info=True
+            )
         runner_task = start_runner(settings.scheduler_tick_seconds)
     yield
     if runner_task is not None:

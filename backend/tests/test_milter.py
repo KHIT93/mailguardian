@@ -1,0 +1,172 @@
+"""Milter decision-path tests, without a socket."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import purepythonmilter as ppm
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from mailguardian.config import Settings
+from mailguardian.milter import MilterMessageState, assemble_raw, process_message
+from mailguardian.services.rspamd import RspamdCheckResult, RspamdSymbol
+
+SessionFn = Callable[[AsyncSession], Awaitable[Any]]
+
+HEADERS = [
+    ("From", "spammer@example.net"),
+    ("Subject", "folded"),
+    ("", "continuation line"),
+]
+BODY = [b"line one\r\n", b"line two\r\n"]
+
+
+def state(**kwargs: Any) -> MilterMessageState:
+    base = {
+        "client_ip": "203.0.113.7",
+        "client_hostname": "mail.example.net",
+        "helo": "mail.example.net",
+        "sender": "spammer@example.net",
+        "recipients": ["victim@example.org"],
+        "headers": HEADERS,
+        "body_chunks": BODY,
+        "queue_id": "3F2A1B9C4D5E",
+    }
+    base.update(kwargs)
+    return MilterMessageState(**base)
+
+
+def result(action: str) -> RspamdCheckResult:
+    return RspamdCheckResult(
+        action=action, score=9.0, required_score=15.0,
+        symbols={"SYM": RspamdSymbol(name="sym", score=1.0)},
+    )
+
+
+class FakeRspamd:
+    """Stub client recording calls, returning a canned verdict."""
+
+    def __init__(self, action: str = "no action") -> None:
+        self.action = action
+        self.calls: list[str] = []
+
+    async def check_v2(self, raw: bytes, **kwargs: Any) -> RspamdCheckResult:
+        self.calls.append("check_v2")
+        return result(self.action)
+
+
+class ExplodingRspamd:
+    """Stub client simulating Rspamd being down."""
+
+    async def check_v2(self, raw: bytes, **kwargs: Any) -> RspamdCheckResult:
+        raise AssertionError("Rspamd must not be called")
+
+
+def test_assemble_raw_reconstructs_message() -> None:
+    raw = assemble_raw(state())
+    assert b"From: spammer@example.net\r\n" in raw
+    assert b"Subject: folded\r\n continuation line\r\n" in raw
+    assert raw.endswith(b"line one\r\nline two\r\n")
+
+
+def run_process(db_url: str, tmp_path: Path, rspamd: Any, message_state: MilterMessageState) -> Any:
+    settings = Settings(_env_file=None, message_store_dir=str(tmp_path / "store"))
+
+    async def main() -> Any:
+        engine = create_async_engine(db_url)
+        factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        try:
+            return await process_message(
+                message_state,
+                settings=settings,
+                rspamd=rspamd,
+                session_factory=factory,
+            )
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(main())
+
+
+def test_deliver_verdict_accepts(db_url: str, tmp_path: Path) -> None:
+    response = run_process(db_url, tmp_path, FakeRspamd("no action"), state())
+    assert isinstance(response, ppm.Accept)
+
+
+def test_reject_verdict_rejects(db_url: str, tmp_path: Path) -> None:
+    response = run_process(db_url, tmp_path, FakeRspamd("reject"), state())
+    assert isinstance(response, ppm.Reject)
+
+
+def test_quarantine_verdict_discards_after_storing(db_url: str, tmp_path: Path) -> None:
+    response = run_process(db_url, tmp_path, FakeRspamd("quarantine"), state())
+    assert isinstance(response, ppm.DiscardMessage)
+    stored = list((tmp_path / "store").rglob("*.eml"))
+    assert len(stored) == 1
+    assert b"folded" in stored[0].read_bytes()
+
+
+def test_add_header_verdict_appends_headers(db_url: str, tmp_path: Path) -> None:
+    response = run_process(db_url, tmp_path, FakeRspamd("add header"), state())
+    assert isinstance(response, ppm.Continue)
+    assert any(isinstance(m, ppm.AppendHeader) for m in response.manipulations)
+
+
+def test_transient_action_tempfails(db_url: str, tmp_path: Path) -> None:
+    response = run_process(db_url, tmp_path, FakeRspamd("greylist"), state())
+    assert isinstance(response, ppm.TempFailWithCode)
+    assert response.primary_code[0] == 4
+
+
+def test_rspamd_unreachable_tempfails(db_url: str, tmp_path: Path) -> None:
+    class Down:
+        async def check_v2(self, raw: bytes, **kwargs: Any) -> RspamdCheckResult:
+            from mailguardian.services.rspamd import RspamdError
+
+            raise RspamdError("connection refused")
+
+    response = run_process(db_url, tmp_path, Down(), state())
+    assert isinstance(response, ppm.TempFailWithCode)
+
+
+def test_allow_listed_skips_rspamd(db_url: str, tmp_path: Path, run_db: SessionFn) -> None:
+    from mailguardian.models import ListEntry
+
+    async def seed(session: AsyncSession) -> None:
+        session.add(ListEntry(kind="allow", entry_type="sender", value="spammer@example.net"))
+
+    run_db(seed)
+    response = run_process(db_url, tmp_path, ExplodingRspamd(), state())
+    assert isinstance(response, ppm.Accept)
+
+
+def test_internal_error_tempfails(tmp_path: Path) -> None:
+    class ExplodingSession:
+        def __call__(self) -> "ExplodingSession":
+            return self
+
+        async def __aenter__(self) -> "ExplodingSession":
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def exec(self, *args: Any, **kwargs: Any) -> Any:
+            raise RuntimeError("database exploded")
+
+    settings = Settings(_env_file=None, message_store_dir=str(tmp_path / "store"))
+
+    async def main() -> Any:
+        from mailguardian.milter import process_with_safety
+
+        return await process_with_safety(
+            state(),
+            settings=settings,
+            rspamd_factory=FakeRspamd,
+            session_factory=ExplodingSession,
+        )
+
+    response = asyncio.run(main())
+    assert isinstance(response, ppm.TempFailWithCode)

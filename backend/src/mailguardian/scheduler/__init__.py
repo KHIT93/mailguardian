@@ -2,25 +2,39 @@
 
 Handlers register under a name; ``SchedulerTask`` rows schedule them. The
 runner loop is started by the app lifespan when ``MG_SCHEDULER_ENABLED``
-is true. Phase 1's ingestion jobs and Phase 3's Signal runs plug in here.
+is true. Phase 1's ingestion jobs run here; Phase 3's Signal runs will
+plug in the same way.
+
+A handler may return a dict, which is persisted as the task's new
+payload — that is how stateful jobs (log offsets) survive restarts.
 """
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from mailguardian.config import get_settings
 from mailguardian.db import session_factory
-from mailguardian.models import SchedulerTask, UserSession, WebauthnChallenge
+from mailguardian.models import (
+    Message,
+    MessageTransportEntry,
+    SchedulerTask,
+    UserSession,
+    WebauthnChallenge,
+)
+from mailguardian.parsers.postfix import parse_postfix_line
+from mailguardian.parsers.rspamd import parse_rspamd_line
 from mailguardian.utils import utcnow
 
 logger = logging.getLogger(__name__)
 
-Handler = Callable[[AsyncSession, dict[str, Any]], Awaitable[None]]
+Handler = Callable[[AsyncSession, dict[str, Any]], Awaitable[dict[str, Any] | None]]
 
 handlers: dict[str, Handler] = {}
 
@@ -51,7 +65,9 @@ async def run_due_tasks(session: AsyncSession) -> int:
             handler = handlers.get(task.name)
             if handler is None:
                 raise LookupError(f"No handler registered for task '{task.name}'")
-            await handler(session, task.payload)
+            result = await handler(session, task.payload)
+            if isinstance(result, dict):
+                task.payload = result
         except Exception as exc:  # noqa: BLE001 — one bad task must not stop the rest
             task.last_status = "error"
             task.last_error = str(exc)
@@ -64,6 +80,47 @@ async def run_due_tasks(session: AsyncSession) -> int:
         session.add(task)
     await session.commit()
     return len(tasks)
+
+
+async def ensure_builtin_tasks(session: AsyncSession) -> None:
+    """Create the built-in tasks when their configuration is present."""
+    settings = get_settings()
+    await ensure_task(session, "sessions.cleanup", interval_seconds=3600)
+    if settings.postfix_log_path:
+        await ensure_task(
+            session,
+            "postfix.log_ingest",
+            interval_seconds=30,
+            payload={"path": settings.postfix_log_path, "offset": 0},
+        )
+    if settings.rspamd_log_path:
+        await ensure_task(
+            session,
+            "rspamd.log_ingest",
+            interval_seconds=30,
+            payload={"path": settings.rspamd_log_path, "offset": 0},
+        )
+
+
+async def ensure_task(
+    session: AsyncSession,
+    name: str,
+    *,
+    interval_seconds: int,
+    payload: dict[str, Any] | None = None,
+) -> SchedulerTask:
+    """Return the named task, creating it when missing."""
+    task = (
+        await session.exec(select(SchedulerTask).where(SchedulerTask.name == name))
+    ).first()
+    if task is None:
+        task = SchedulerTask(
+            name=name, interval_seconds=interval_seconds, payload=payload or {}
+        )
+        session.add(task)
+        await session.commit()
+        await session.refresh(task)
+    return task
 
 
 async def _runner_loop(tick_seconds: int) -> None:
@@ -104,3 +161,87 @@ async def sessions_cleanup(session: AsyncSession, _payload: dict[str, Any]) -> N
     ).all()
     for challenge in stale:
         await session.delete(challenge)
+
+
+async def _read_new_lines(path: Path, offset: int) -> tuple[list[str], int]:
+    """Read complete new lines from ``path`` past ``offset``.
+
+    Returns the lines and the new offset. Handles rotation by resetting
+    when the file shrank.
+    """
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return [], offset
+    if size < offset:
+        offset = 0
+    data = b""
+    with path.open("rb") as handle:
+        handle.seek(offset)
+        data = handle.read()
+    last_newline = data.rfind(b"\n")
+    if last_newline == -1:
+        return [], offset
+    lines = data[: last_newline + 1].decode(errors="replace").splitlines()
+    return lines, offset + last_newline + 1
+
+
+@register("postfix.log_ingest")
+async def postfix_log_ingest(
+    session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Tail the Postfix log into the Transport Log from the last offset."""
+    path = Path(str(payload.get("path", "")))
+    offset = int(payload.get("offset", 0))
+    lines, new_offset = await _read_new_lines(path, offset)
+
+    for line in lines:
+        event = parse_postfix_line(line)
+        if event is None:
+            continue
+        message_id = None
+        if event.queue_id:
+            message = (
+                await session.exec(
+                    select(Message).where(Message.postfix_queue_id == event.queue_id)
+                )
+            ).first()
+            message_id = message.id if message else None
+        session.add(
+            MessageTransportEntry(
+                message_id=message_id,
+                postfix_queue_id=event.queue_id,
+                occurred_at=event.occurred_at,
+                event=event.event,
+                detail=event.detail,
+            )
+        )
+    await session.commit()
+    return {**payload, "offset": new_offset}
+
+
+@register("rspamd.log_ingest")
+async def rspamd_log_ingest(
+    session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Tail the Rspamd log, annotating messages bypassed by the milter."""
+    path = Path(str(payload.get("path", "")))
+    offset = int(payload.get("offset", 0))
+    lines, new_offset = await _read_new_lines(path, offset)
+
+    for line in lines:
+        event = parse_rspamd_line(line)
+        if event is None:
+            continue
+        message = (
+            await session.exec(
+                select(Message).where(Message.postfix_queue_id == event.queue_id)
+            )
+        ).first()
+        if message is None or message.scanned:
+            continue
+        message.scanned = True
+        message.score = event.score
+        session.add(message)
+    await session.commit()
+    return {**payload, "offset": new_offset}

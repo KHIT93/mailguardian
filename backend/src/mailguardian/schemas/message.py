@@ -1,0 +1,118 @@
+"""Message API schemas (GLOSSARY: Message, Verdict, Scan Report)."""
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class MessageRead(BaseModel):
+    """A registered message as shown in lists."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    uuid: uuid.UUID
+    received_at: datetime
+    created_at: datetime
+    domain_id: int | None
+    node_id: int | None
+    client_ip: str | None
+    client_hostname: str | None
+    sender: str | None
+    sender_domain: str | None
+    recipients: list[str]
+    subject: str | None
+    size: int
+    verdict: str | None
+    score: float | None
+    scanned: bool
+    allow_listed: bool
+    block_listed: bool
+    learned: str | None
+    released_at: datetime | None
+    postfix_queue_id: str | None
+    stored: bool
+
+    @classmethod
+    def from_message(cls, message) -> "MessageRead":  # noqa: ANN001
+        data = {
+            field: getattr(message, field)
+            for field in cls.model_fields
+            if field != "stored"
+        }
+        data["stored"] = message.stored_path is not None
+        return cls(**data)
+
+
+class MessageHeaderRead(BaseModel):
+    """One captured header."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    position: int
+    name: str
+    value: str
+
+
+class MessageScanReportRead(BaseModel):
+    """One symbol result (GLOSSARY: Scan Report, Symbol)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    engine: str
+    symbol: str
+    score: float
+    description: str | None
+
+
+class MessageRblRead(BaseModel):
+    """One RBL lookup result."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    client_ip: str | None
+    listed: bool
+    response: str | None
+
+
+class MessageTransportRead(BaseModel):
+    """One relay attempt (GLOSSARY: Transport Log)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    postfix_queue_id: str | None
+    occurred_at: datetime
+    event: str
+    detail: str | None
+
+
+class MessageDetail(BaseModel):
+    """Everything about one message."""
+
+    message: MessageRead
+    headers: list[MessageHeaderRead]
+    scan_reports: list[MessageScanReportRead]
+    rbl_reports: list[MessageRblRead]
+    transport_log: list[MessageTransportRead]
+
+
+class MessagePage(BaseModel):
+    """One page of messages."""
+
+    items: list[MessageRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class MessagePreview(BaseModel):
+    """Sanitized body parts for safe display."""
+
+    text: str | None
+    html: str | None

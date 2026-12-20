@@ -8,9 +8,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from mailguardian.config import get_settings
 from mailguardian.db import session_factory
 from mailguardian.models import User, UserSession
 from mailguardian.security import hash_token
+from mailguardian.services.rspamd import RspamdClient, make_rspamd_client
 from mailguardian.utils import utcnow
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -75,3 +77,18 @@ async def get_current_admin(user: CurrentUserDep) -> User:
 
 
 AdminUserDep = Annotated[User, Depends(get_current_admin)]
+
+
+async def get_rspamd_client() -> AsyncIterator[RspamdClient]:
+    """A Rspamd client for one request; closed afterwards."""
+    settings = get_settings()
+    client = make_rspamd_client(
+        base_url=settings.rspamd_url, password=settings.rspamd_password
+    )
+    try:
+        yield client
+    finally:
+        await client.aclose()
+
+
+RspamdClientDep = Annotated[RspamdClient, Depends(get_rspamd_client)]
