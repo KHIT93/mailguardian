@@ -38,6 +38,9 @@ Conventions and gotchas for developers and AI agents. Complements
   Tailwind utilities before raw CSS either way.
 - **Icons are lucide**, installed locally (`@iconify-json/lucide`), so builds
   and dev work offline.
+- **npm is the package manager**, pinned via `packageManager` in
+  `frontend/package.json`; a preinstall guard rejects yarn/pnpm. Use
+  `npm run dev` — never `yarn` — so the lockfile stays authoritative.
 
 ## Repository
 
