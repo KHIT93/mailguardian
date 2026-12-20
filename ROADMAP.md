@@ -43,6 +43,19 @@ scratch around a **Postfix + Rspamd** core, with the console UX as the product.
 - [x] Real install docs (Debian 12 / Ubuntu LTS / AlmaLinux 9-10) with a
       complete `/etc/rspamd/` local.d set maintained by this project.
 
+## Phase 1½ — Identifiers & wiring
+
+Inserted before Phase 2: both changes are cross-cutting, and after Phase 2
+doubles the endpoint surface the same work costs twice as much. Internal
+integer primary keys stay; this phase changes the public surface only.
+
+- [ ] One composition root for settings, sessions and Rspamd clients
+      (#248) — framework-free by design; the `next` branch's injector
+      experiment stays retired.
+- [ ] Public UUID identifiers across the API and console (#249) —
+      unguessable handles for every record; UUIDs complement, never
+      replace, endpoint authorization.
+
 ## Phase 2 — Policy and quarantine UX
 
 - [ ] Allow/block lists → Rspamd `settings`/`multimap` via Redis-backed maps,
