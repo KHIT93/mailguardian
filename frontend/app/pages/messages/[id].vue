@@ -1,0 +1,274 @@
+<script setup lang="ts">
+import type { MessageDetail, MessagePreview, MessageRead } from '~/types/api'
+
+const route = useRoute()
+const toast = useToast()
+const messageId = route.params.id as string
+
+const { data: detail, refresh } = await useFetch<MessageDetail>(
+  `/api/v1/messages/${messageId}`,
+  { server: false, lazy: true },
+)
+const { data: preview } = await useFetch<MessagePreview>(
+  `/api/v1/messages/${messageId}/preview`,
+  { server: false, lazy: true },
+)
+
+const message = computed(() => detail.value?.message)
+
+const verdictColor: Record<string, string> = {
+  deliver: 'success',
+  add_header: 'info',
+  quarantine: 'warning',
+  reject: 'error',
+}
+
+const busy = ref(false)
+
+async function action(path: string, title: string) {
+  busy.value = true
+  try {
+    const updated = await apiFetch<MessageRead>(`/api/v1/messages/${messageId}${path}`, {
+      method: 'POST',
+    })
+    toast.add({ title, color: 'success' })
+    if (updated) await refresh()
+  } catch (error: unknown) {
+    const detailMessage =
+      (error as { data?: { detail?: string } })?.data?.detail || 'Action failed'
+    toast.add({ title: detailMessage, color: 'error' })
+  } finally {
+    busy.value = false
+  }
+}
+
+async function download() {
+  try {
+    const blob = await apiFetch<Blob>(`/api/v1/messages/${messageId}/download`, {
+      responseType: 'blob',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${message.value?.uuid || 'message'}.eml`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    toast.add({ title: 'Download failed', color: 'error' })
+  }
+}
+
+function fmtDate(value: string | null) {
+  return value ? new Date(value).toLocaleString() : '—'
+}
+
+const headersOpen = ref(false)
+</script>
+
+<template>
+  <div v-if="message" class="space-y-6">
+    <div class="flex items-center gap-3">
+      <UButton
+        to="/messages"
+        icon="i-lucide-arrow-left"
+        variant="ghost"
+        color="neutral"
+        aria-label="Back to messages"
+      />
+      <h1 class="text-xl font-bold flex-1 truncate">
+        {{ message.subject || '(no subject)' }}
+      </h1>
+      <UBadge
+        :color="verdictColor[message.verdict || ''] || 'neutral'"
+        variant="subtle"
+        size="lg"
+      >
+        {{ message.verdict || 'pending' }}
+      </UBadge>
+    </div>
+
+    <!-- Actions -->
+    <div class="flex flex-wrap gap-2">
+      <UButton
+        icon="i-lucide-ban"
+        color="error"
+        variant="soft"
+        :disabled="message.learned === 'spam' || busy"
+        @click="action('/mark-spam', 'Marked as spam (learned)')"
+      >
+        Mark spam
+      </UButton>
+      <UButton
+        icon="i-lucide-check"
+        color="success"
+        variant="soft"
+        :disabled="message.learned === 'ham' || busy"
+        @click="action('/mark-ham', 'Marked as ham (learned)')"
+      >
+        Mark ham
+      </UButton>
+      <UButton
+        icon="i-lucide-download"
+        color="neutral"
+        variant="soft"
+        :disabled="!message.stored"
+        @click="download"
+      >
+        Download EML
+      </UButton>
+      <UButton
+        v-if="message.verdict === 'quarantine' && !message.released_at"
+        icon="i-lucide-mail-plus"
+        color="warning"
+        variant="soft"
+        :disabled="busy"
+        @click="action('/release', 'Released and re-scanned')"
+      >
+        Release
+      </UButton>
+      <UButton
+        v-else-if="message.stored"
+        icon="i-lucide-send"
+        color="neutral"
+        variant="soft"
+        :disabled="busy"
+        @click="action('/resend', 'Resent')"
+      >
+        Resend
+      </UButton>
+    </div>
+
+    <!-- Meta -->
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <UCard>
+        <p class="text-xs uppercase text-muted font-semibold mb-1">From</p>
+        <p class="truncate">{{ message.sender || '—' }}</p>
+        <p class="text-xs text-muted truncate mt-1">{{ message.client_ip || '' }}</p>
+      </UCard>
+      <UCard>
+        <p class="text-xs uppercase text-muted font-semibold mb-1">To</p>
+        <p class="truncate">{{ message.recipients.join(', ') || '—' }}</p>
+      </UCard>
+      <UCard>
+        <p class="text-xs uppercase text-muted font-semibold mb-1">Received</p>
+        <p>{{ fmtDate(message.received_at) }}</p>
+        <p class="text-xs text-muted mt-1">Queue {{ message.postfix_queue_id || '—' }}</p>
+      </UCard>
+      <UCard>
+        <p class="text-xs uppercase text-muted font-semibold mb-1">Score</p>
+        <p>{{ message.score !== null ? message.score.toFixed(1) : '—' }}</p>
+        <div class="flex flex-wrap gap-1 mt-1">
+          <UBadge v-if="message.scanned" color="neutral" variant="subtle">scanned</UBadge>
+          <UBadge v-if="message.allow_listed" color="success" variant="subtle">allow-listed</UBadge>
+          <UBadge v-if="message.block_listed" color="error" variant="subtle">block-listed</UBadge>
+          <UBadge v-if="message.learned" color="info" variant="subtle">learned {{ message.learned }}</UBadge>
+          <UBadge v-if="message.released_at" color="warning" variant="subtle">released</UBadge>
+        </div>
+      </UCard>
+    </div>
+
+    <!-- Symbols -->
+    <section v-if="detail?.scan_reports.length" class="space-y-2">
+      <h2 class="text-lg font-semibold flex items-center gap-2">
+        <UIcon name="i-lucide-list-checks" class="size-5" />
+        Symbols
+        <span class="text-muted text-sm font-normal">
+          ({{ detail.scan_reports.length }})
+        </span>
+      </h2>
+      <div class="rounded-lg border border-default divide-y divide-default">
+        <div
+          v-for="report in detail.scan_reports"
+          :key="report.id"
+          class="flex items-baseline gap-3 px-4 py-2"
+        >
+          <code class="text-sm">{{ report.symbol }}</code>
+          <span
+            class="text-sm font-mono"
+            :class="report.score > 0 ? 'text-error' : 'text-success'"
+          >
+            {{ report.score > 0 ? '+' : '' }}{{ report.score.toFixed(1) }}
+          </span>
+          <span class="text-sm text-muted truncate">{{ report.description || '' }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RBL -->
+    <section v-if="detail?.rbl_reports.length" class="space-y-2">
+      <h2 class="text-lg font-semibold flex items-center gap-2">
+        <UIcon name="i-lucide-globe" class="size-5" />
+        RBL results
+      </h2>
+      <div class="rounded-lg border border-default divide-y divide-default">
+        <div v-for="rbl in detail.rbl_reports" :key="rbl.id" class="flex items-center gap-3 px-4 py-2">
+          <code class="text-sm">{{ rbl.name }}</code>
+          <UBadge :color="rbl.listed ? 'error' : 'success'" variant="subtle">
+            {{ rbl.listed ? 'listed' : 'clear' }}
+          </UBadge>
+          <span class="text-sm text-muted truncate">{{ rbl.response || '' }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preview -->
+    <section v-if="preview?.html || preview?.text" class="space-y-2">
+      <h2 class="text-lg font-semibold flex items-center gap-2">
+        <UIcon name="i-lucide-eye" class="size-5" />
+        Safe preview
+      </h2>
+      <iframe
+        v-if="preview?.html"
+        :srcdoc="preview.html"
+        sandbox=""
+        class="w-full h-96 rounded-lg border border-default bg-white"
+        title="Message preview"
+      />
+      <pre
+        v-else-if="preview?.text"
+        class="p-4 rounded-lg border border-default whitespace-pre-wrap text-sm overflow-x-auto"
+      >{{ preview.text }}</pre>
+    </section>
+
+    <!-- Headers -->
+    <section class="space-y-2">
+      <button
+        class="text-lg font-semibold flex items-center gap-2 cursor-pointer"
+        @click="headersOpen = !headersOpen"
+      >
+        <UIcon name="i-lucide-chevrons-down" class="size-5 transition-transform" :class="headersOpen ? 'rotate-180' : ''" />
+        Headers
+        <span class="text-muted text-sm font-normal">({{ detail?.headers.length || 0 }})</span>
+      </button>
+      <div v-if="headersOpen" class="rounded-lg border border-default divide-y divide-default">
+        <div v-for="header in detail?.headers" :key="header.id" class="px-4 py-2">
+          <span class="font-semibold text-sm">{{ header.name }}:</span>
+          <span class="text-sm text-muted break-all">{{ header.value }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transport log -->
+    <section v-if="detail?.transport_log.length" class="space-y-2">
+      <h2 class="text-lg font-semibold flex items-center gap-2">
+        <UIcon name="i-lucide-truck" class="size-5" />
+        Transport log
+      </h2>
+      <div class="rounded-lg border border-default divide-y divide-default">
+        <div
+          v-for="entry in detail.transport_log"
+          :key="entry.id"
+          class="flex items-baseline gap-3 px-4 py-2 text-sm"
+        >
+          <UBadge color="neutral" variant="subtle">{{ entry.event }}</UBadge>
+          <span class="text-muted">{{ fmtDate(entry.occurred_at) }}</span>
+          <span class="truncate">{{ entry.detail || '' }}</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div v-else class="p-8 text-center text-muted">
+    <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
+  </div>
+</template>

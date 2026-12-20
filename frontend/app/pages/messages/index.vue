@@ -1,0 +1,133 @@
+<script setup lang="ts">
+import type { MessagePage } from '~/types/api'
+
+useHead({ title: 'Messages — MailGuardian' })
+
+const route = useRoute()
+const verdict = ref<string>((route.query.verdict as string) || '')
+const search = ref<string>((route.query.search as string) || '')
+const offset = ref(0)
+const limit = 25
+
+const query = computed(() => ({
+  ...(verdict.value ? { verdict: verdict.value } : {}),
+  ...(search.value ? { search: search.value } : {}),
+  limit,
+  offset: offset.value,
+}))
+
+const { data: page, pending, refresh } = await useFetch<MessagePage>(
+  '/api/v1/messages',
+  { query, server: false, lazy: true, watch: [query] },
+)
+
+watchDebounced(search, () => (offset.value = 0), { debounce: 300 })
+
+const verdictColor: Record<string, string> = {
+  deliver: 'success',
+  add_header: 'info',
+  quarantine: 'warning',
+  reject: 'error',
+}
+
+function fmtDate(value: string) {
+  return new Date(value).toLocaleString()
+}
+
+const hasPrev = computed(() => offset.value > 0)
+const hasNext = computed(() => !!page.value && offset.value + limit < page.value.total)
+</script>
+
+<template>
+  <div class="space-y-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <h1 class="text-xl font-bold flex-1">Messages</h1>
+      <USelect
+        v-model="verdict"
+        :items="[
+          { label: 'All verdicts', value: '' },
+          { label: 'Deliver', value: 'deliver' },
+          { label: 'Add header', value: 'add_header' },
+          { label: 'Quarantine', value: 'quarantine' },
+          { label: 'Reject', value: 'reject' },
+        ]"
+        class="w-44"
+        @update:model-value="offset = 0"
+      />
+      <UInput
+        v-model="search"
+        placeholder="Search sender or subject…"
+        icon="i-lucide-search"
+        class="w-64"
+      />
+    </div>
+
+    <UCard :ui="{ body: 'p-0 sm:p-0' }">
+      <div v-if="pending" class="p-8 text-center text-muted">
+        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
+      </div>
+
+      <div v-else-if="!page || page.items.length === 0" class="p-8 text-center text-muted">
+        No messages registered yet.
+      </div>
+
+      <div v-else class="divide-y divide-default">
+        <div class="hidden sm:grid grid-cols-12 gap-2 px-4 py-2 text-xs font-semibold text-muted uppercase">
+          <div class="col-span-3">Received</div>
+          <div class="col-span-3">Sender</div>
+          <div class="col-span-3">Subject</div>
+          <div class="col-span-2">Verdict</div>
+          <div class="col-span-1 text-right">Score</div>
+        </div>
+
+        <NuxtLink
+          v-for="m in page.items"
+          :key="m.id"
+          :to="`/messages/${m.id}`"
+          class="grid grid-cols-12 gap-2 px-4 py-3 hover:bg-elevated transition-colors"
+        >
+          <div class="col-span-3 text-sm text-muted truncate">{{ fmtDate(m.received_at) }}</div>
+          <div class="col-span-3 text-sm truncate">{{ m.sender }}</div>
+          <div class="col-span-3 text-sm truncate">{{ m.subject || '—' }}</div>
+          <div class="col-span-2">
+            <UBadge
+              :color="verdictColor[m.verdict || ''] || 'neutral'"
+              variant="subtle"
+              :icon="m.allow_listed ? 'i-lucide-check' : (m.block_listed ? 'i-lucide-ban' : undefined)"
+            >
+              {{ m.verdict || 'pending' }}
+            </UBadge>
+          </div>
+          <div class="col-span-1 text-sm text-right text-muted">
+            {{ m.score !== null && m.score !== undefined ? m.score.toFixed(1) : '—' }}
+          </div>
+        </NuxtLink>
+      </div>
+
+      <div
+        v-if="page && page.total > limit"
+        class="flex items-center justify-between border-t border-default px-4 py-2 text-sm text-muted"
+      >
+        <span>{{ offset + 1 }}–{{ Math.min(offset + limit, page.total) }} of {{ page.total }}</span>
+        <div class="flex gap-1">
+          <UButton
+            :disabled="!hasPrev"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-chevron-left"
+            aria-label="Previous page"
+            @click="offset = Math.max(0, offset - limit); refresh()"
+          />
+          <UButton
+            :disabled="!hasNext"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-chevron-right"
+            aria-label="Next page"
+            @click="offset = offset + limit; refresh()"
+          />
+        </div>
+      </div>
+    </UCard>
+  </div>
+</template>

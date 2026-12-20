@@ -47,7 +47,7 @@ const statusColor = {
 </script>
 
 <template>
-  <UContainer class="py-12 space-y-12 max-w-3xl">
+  <div class="py-8 space-y-10 max-w-4xl mx-auto">
     <header class="space-y-4">
       <div class="flex items-center gap-3">
         <UIcon name="i-lucide-mail-check" class="size-8 text-primary" />
@@ -120,5 +120,5 @@ const statusColor = {
       <UIcon name="i-lucide-git-branch" class="size-4" />
       Working on <code class="text-default">rebuild/tech-stack</code>
     </footer>
-  </UContainer>
+  </div>
 </template>
