@@ -1,6 +1,7 @@
 """Scheduler task API schemas."""
 
 import datetime
+import uuid
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,7 +27,7 @@ class SchedulerTaskRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    uuid: uuid.UUID
     name: str
     interval_seconds: int
     payload: dict[str, Any]

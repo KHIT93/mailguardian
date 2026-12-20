@@ -3,7 +3,7 @@ import type { MessageDetail, MessagePreview, MessageRead } from '~/types/api'
 
 const route = useRoute()
 const toast = useToast()
-const messageId = route.params.id as string
+const messageId = route.params.uuid as string
 
 const { data: detail, refresh } = await useFetch<MessageDetail>(
   `/api/v1/messages/${messageId}`,
@@ -179,7 +179,7 @@ const headersOpen = ref(false)
       <div class="rounded-lg border border-default divide-y divide-default">
         <div
           v-for="report in detail.scan_reports"
-          :key="report.id"
+          :key="report.symbol"
           class="flex items-baseline gap-3 px-4 py-2"
         >
           <code class="text-sm">{{ report.symbol }}</code>
@@ -201,7 +201,7 @@ const headersOpen = ref(false)
         RBL results
       </h2>
       <div class="rounded-lg border border-default divide-y divide-default">
-        <div v-for="rbl in detail.rbl_reports" :key="rbl.id" class="flex items-center gap-3 px-4 py-2">
+        <div v-for="rbl in detail.rbl_reports" :key="rbl.name" class="flex items-center gap-3 px-4 py-2">
           <code class="text-sm">{{ rbl.name }}</code>
           <UBadge :color="rbl.listed ? 'error' : 'success'" variant="subtle">
             {{ rbl.listed ? 'listed' : 'clear' }}
@@ -241,7 +241,7 @@ const headersOpen = ref(false)
         <span class="text-muted text-sm font-normal">({{ detail?.headers.length || 0 }})</span>
       </button>
       <div v-if="headersOpen" class="rounded-lg border border-default divide-y divide-default">
-        <div v-for="header in detail?.headers" :key="header.id" class="px-4 py-2">
+        <div v-for="header in detail?.headers" :key="header.position" class="px-4 py-2">
           <span class="font-semibold text-sm">{{ header.name }}:</span>
           <span class="text-sm text-muted break-all">{{ header.value }}</span>
         </div>
@@ -257,7 +257,7 @@ const headersOpen = ref(false)
       <div class="rounded-lg border border-default divide-y divide-default">
         <div
           v-for="entry in detail.transport_log"
-          :key="entry.id"
+          :key="entry.occurred_at"
           class="flex items-baseline gap-3 px-4 py-2 text-sm"
         >
           <UBadge color="neutral" variant="subtle">{{ entry.event }}</UBadge>

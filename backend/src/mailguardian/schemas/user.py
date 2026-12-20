@@ -11,7 +11,6 @@ class UserRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     uuid: uuid.UUID
     email: EmailStr
     name: str | None

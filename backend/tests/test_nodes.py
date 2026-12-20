@@ -1,5 +1,7 @@
 """Node endpoint tests."""
 
+import uuid
+
 from fastapi.testclient import TestClient
 
 NODE_PAYLOAD = {
@@ -33,11 +35,11 @@ def test_duplicate_hostname_rejected(client: TestClient) -> None:
 def test_get_node_roundtrip(client: TestClient) -> None:
     created = client.post("/api/v1/nodes", json=NODE_PAYLOAD).json()
 
-    fetched = client.get(f"/api/v1/nodes/{created['id']}")
+    fetched = client.get(f"/api/v1/nodes/{created['uuid']}")
     assert fetched.status_code == 200
     assert fetched.json()["uuid"] == created["uuid"]
 
 
 def test_get_missing_node_returns_404(client: TestClient) -> None:
-    response = client.get("/api/v1/nodes/999")
+    response = client.get(f"/api/v1/nodes/{uuid.uuid4()}")
     assert response.status_code == 404

@@ -1,5 +1,6 @@
 """Message API tests: browsing, preview, download and operator actions."""
 
+import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 import mailguardian.api.v1.messages as messages_module
 from mailguardian.api.deps import get_rspamd_client
 from mailguardian.config import Settings
-from mailguardian.models import MessageTransportEntry
+from mailguardian.models import Message, MessageTransportEntry
 from mailguardian.services import ingestion
 from mailguardian.services.rspamd import RspamdCheckResult, RspamdSymbol
 from tests.test_auth import auth_headers, bootstrap, login
@@ -125,7 +126,7 @@ def setup_env(
             policy=ingestion.PolicyDecision(),
             queue_id=None,
         )
-        return [quarantined.id, delivered.id]
+        return [str(quarantined.uuid), str(delivered.uuid)]
 
     ids = run_db(seed)
     return settings, fake, token, ids
@@ -142,17 +143,17 @@ def test_list_filters_and_pagination(
 
     page = client.get(API, headers=headers).json()
     assert page["total"] == 2
-    assert [m["id"] for m in page["items"]] == [quarantined, delivered][::-1] or True
+    assert {m["uuid"] for m in page["items"]} == {quarantined, delivered}
     assert {m["verdict"] for m in page["items"]} == {"quarantine", "deliver"}
     assert all(m["stored"] for m in page["items"])
 
     only_quarantine = client.get(f"{API}?verdict=quarantine", headers=headers).json()
     assert only_quarantine["total"] == 1
-    assert only_quarantine["items"][0]["id"] == quarantined
+    assert only_quarantine["items"][0]["uuid"] == quarantined
 
     found = client.get(f"{API}?search=quarterly", headers=headers).json()
     assert found["total"] == 1
-    assert found["items"][0]["id"] == delivered
+    assert found["items"][0]["uuid"] == delivered
 
     empty = client.get(f"{API}?verdict=reject", headers=headers).json()
     assert empty["total"] == 0
@@ -268,10 +269,16 @@ def test_release_quarantined_message(
     assert "victim@example.org" in sendmail_args
 
     async def check_transport(session: AsyncSession) -> list[str]:
+        message = (
+            await session.exec(
+                select(Message).where(Message.uuid == uuid.UUID(quarantined))
+            )
+        ).first()
+        assert message is not None
         rows = (
             await session.exec(
                 select(MessageTransportEntry).where(
-                    MessageTransportEntry.message_id == quarantined
+                    MessageTransportEntry.message_id == message.id
                 )
             )
         ).all()
@@ -305,9 +312,9 @@ def test_missing_message_actions_404(
     _, _, token, _ = setup_env(client, tmp_path, monkeypatch, run_db)
     headers = auth_headers(token)
 
-    assert client.get(f"{API}/999", headers=headers).status_code == 404
-    assert client.post(f"{API}/999/resend", headers=headers).status_code == 404
-    assert client.get(f"{API}/999/download", headers=headers).status_code == 404
+    assert client.get(f"{API}/{uuid.uuid4()}", headers=headers).status_code == 404
+    assert client.post(f"{API}/{uuid.uuid4()}/resend", headers=headers).status_code == 404
+    assert client.get(f"{API}/{uuid.uuid4()}/download", headers=headers).status_code == 404
 
 
 def test_non_admin_forbidden(

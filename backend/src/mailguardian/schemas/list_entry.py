@@ -4,6 +4,7 @@ import ipaddress
 import re
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -19,7 +20,7 @@ class ListEntryCreate(BaseModel):
     kind: Literal["allow", "block"]
     entry_type: Literal["sender", "host", "domain"]
     value: str
-    domain_id: int | None = None
+    domain_uuid: UUID | None = None
     note: str | None = None
 
     @field_validator("value")
@@ -45,11 +46,10 @@ class ListEntryRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    uuid: UUID
     kind: str
     entry_type: str
     value: str
-    domain_id: int | None
     note: str | None
     created_by: int | None
     created_at: datetime

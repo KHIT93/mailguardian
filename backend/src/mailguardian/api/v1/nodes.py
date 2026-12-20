@@ -1,5 +1,7 @@
 """Node management endpoints."""
 
+import uuid as uuidlib
+
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
 
@@ -10,10 +12,21 @@ from mailguardian.schemas.node import NodeCreate, NodeRead
 router = APIRouter(prefix="/nodes", tags=["nodes"])
 
 
+async def _get_node_or_404(session: SessionDep, node_uuid: uuidlib.UUID) -> Node:
+    node = (
+        await session.exec(select(Node).where(Node.uuid == node_uuid))
+    ).first()
+    if node is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Node not found"
+        )
+    return node
+
+
 @router.get("", response_model=list[NodeRead])
 async def list_nodes(session: SessionDep) -> list[Node]:
     """List all registered nodes."""
-    result = await session.exec(select(Node).order_by(Node.id))
+    result = await session.exec(select(Node).order_by(Node.id))  # type: ignore[attr-defined]
     return list(result.all())
 
 
@@ -40,13 +53,7 @@ async def create_node(payload: NodeCreate, session: SessionDep) -> Node:
     return node
 
 
-@router.get("/{node_id}", response_model=NodeRead)
-async def get_node(node_id: int, session: SessionDep) -> Node:
-    """Fetch a single node by id."""
-    node = await session.get(Node, node_id)
-    if node is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Node not found",
-        )
-    return node
+@router.get("/{node_uuid}", response_model=NodeRead)
+async def get_node(node_uuid: uuidlib.UUID, session: SessionDep) -> Node:
+    """Fetch a single node by its uuid."""
+    return await _get_node_or_404(session, node_uuid)

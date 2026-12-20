@@ -2,6 +2,7 @@
 
 import ipaddress
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -60,7 +61,7 @@ class DomainRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    uuid: UUID
     name: str
     outbound_enabled: bool
     allowed_outbound_ips: list[str]
@@ -71,7 +72,7 @@ class DomainRead(BaseModel):
 class DomainMemberCreate(BaseModel):
     """Assigning a user to a domain, optionally as its administrator."""
 
-    user_id: int
+    user_uuid: UUID
     is_admin: bool = False
 
 

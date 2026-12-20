@@ -1,4 +1,7 @@
-"""Message API schemas (GLOSSARY: Message, Verdict, Scan Report)."""
+"""Message API schemas (GLOSSARY: Message, Verdict, Scan Report).
+
+Integer primary keys are internal; the uuid is the public handle.
+"""
 
 import uuid
 from datetime import datetime
@@ -11,12 +14,9 @@ class MessageRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     uuid: uuid.UUID
     received_at: datetime
     created_at: datetime
-    domain_id: int | None
-    node_id: int | None
     client_ip: str | None
     client_hostname: str | None
     sender: str | None
@@ -50,7 +50,6 @@ class MessageHeaderRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     position: int
     name: str
     value: str
@@ -61,7 +60,6 @@ class MessageScanReportRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     engine: str
     symbol: str
     score: float
@@ -73,7 +71,6 @@ class MessageRblRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     name: str
     client_ip: str | None
     listed: bool
@@ -85,7 +82,6 @@ class MessageTransportRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
     postfix_queue_id: str | None
     occurred_at: datetime
     event: str

@@ -82,8 +82,8 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
 
         <NuxtLink
           v-for="m in page.items"
-          :key="m.id"
-          :to="`/messages/${m.id}`"
+          :key="m.uuid"
+          :to="`/messages/${m.uuid}`"
           class="grid grid-cols-12 gap-2 px-4 py-3 hover:bg-elevated transition-colors"
         >
           <div class="col-span-3 text-sm text-muted truncate">{{ fmtDate(m.received_at) }}</div>

@@ -1,5 +1,7 @@
 """Statistics API schemas."""
 
+import uuid
+
 from pydantic import BaseModel
 
 
@@ -39,7 +41,7 @@ class VerdictBreakdown(BaseModel):
 class DomainStats(BaseModel):
     """Per-domain message volume over a time window."""
 
-    domain_id: int
+    domain_uuid: uuid.UUID
     domain_name: str
     total: int
     quarantined: int

@@ -114,7 +114,7 @@ async def by_domain(
     cutoff = utcnow() - timedelta(days=days)
     rows = await session.exec(
         select(
-            Domain.id,
+            Domain.uuid,
             Domain.name,
             func.count(Message.id),
             func.sum(case((Message.verdict == "quarantine", 1), else_=0)),
@@ -124,15 +124,15 @@ async def by_domain(
             and_(Message.domain_id == Domain.id, Message.created_at >= cutoff),
             isouter=True,
         )
-        .group_by(Domain.id, Domain.name)
-        .order_by(Domain.id)
+        .group_by(Domain.uuid, Domain.name)
+        .order_by(Domain.name)
     )
     return [
         DomainStats(
-            domain_id=domain_id,
+            domain_uuid=domain_uuid,
             domain_name=domain_name,
             total=total or 0,
             quarantined=int(quarantined or 0),
         )
-        for domain_id, domain_name, total, quarantined in rows.all()
+        for domain_uuid, domain_name, total, quarantined in rows.all()
     ]

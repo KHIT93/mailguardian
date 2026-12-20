@@ -1,5 +1,6 @@
 """Allow/block list and audit log endpoint tests."""
 
+import uuid
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -87,21 +88,21 @@ def test_domain_scoped_entry(client: TestClient) -> None:
         kind="allow",
         entry_type="sender",
         value="friend@example.net",
-        domain_id=domain["id"],
+        domain_uuid=domain["uuid"],
     )
-    assert scoped["domain_id"] == domain["id"]
+    assert scoped["uuid"]
 
     # the same global entry is still allowed — different scope
     global_entry = create_entry(
         client, token, kind="allow", entry_type="sender", value="friend@example.net"
     )
-    assert global_entry["domain_id"] is None
+    assert global_entry["uuid"]
 
     # scoped listing only shows the scoped one
     scoped_list = client.get(
-        f"{LISTS}?domain_id={domain['id']}", headers=auth_headers(token)
+        f"{LISTS}?domain_uuid={domain['uuid']}", headers=auth_headers(token)
     ).json()
-    assert [e["id"] for e in scoped_list] == [scoped["id"]]
+    assert [e["uuid"] for e in scoped_list] == [scoped["uuid"]]
 
     # unknown domain scope is rejected
     missing = client.post(
@@ -110,7 +111,7 @@ def test_domain_scoped_entry(client: TestClient) -> None:
             "kind": "allow",
             "entry_type": "sender",
             "value": "other@example.net",
-            "domain_id": 999,
+            "domain_uuid": str(uuid.uuid4()),
         },
         headers=auth_headers(token),
     )
@@ -123,10 +124,10 @@ def test_delete_entry(client: TestClient) -> None:
         client, token, kind="block", entry_type="domain", value="spam.example"
     )
 
-    deleted = client.delete(f"{LISTS}/{entry['id']}", headers=auth_headers(token))
+    deleted = client.delete(f"{LISTS}/{entry['uuid']}", headers=auth_headers(token))
     assert deleted.status_code == 204
     assert client.get(LISTS, headers=auth_headers(token)).json() == []
-    assert client.delete(f"{LISTS}/999", headers=auth_headers(token)).status_code == 404
+    assert client.delete(f"{LISTS}/{uuid.uuid4()}", headers=auth_headers(token)).status_code == 404
 
 
 def test_entry_actions_are_audit_logged(client: TestClient) -> None:
@@ -134,7 +135,7 @@ def test_entry_actions_are_audit_logged(client: TestClient) -> None:
     entry = create_entry(
         client, token, kind="block", entry_type="host", value="203.0.113.7"
     )
-    client.delete(f"{LISTS}/{entry['id']}", headers=auth_headers(token))
+    client.delete(f"{LISTS}/{entry['uuid']}", headers=auth_headers(token))
 
     log = client.get(f"{AUDIT}?action=list.entry_created", headers=auth_headers(token))
     assert log.status_code == 200
@@ -155,9 +156,9 @@ def test_audit_log_lists_sign_ins_and_filters_by_actor(client: TestClient) -> No
     assert "auth.login" in actions
 
     by_actor = client.get(
-        f"{AUDIT}?actor_id={admin['user']['id']}", headers=auth_headers(token)
+        f"{AUDIT}?actor_uuid={admin['user']['uuid']}", headers=auth_headers(token)
     ).json()
-    assert all(e["actor_id"] == admin["user"]["id"] for e in by_actor)
+    assert all(e["actor_uuid"] == admin["user"]["uuid"] for e in by_actor)
 
 
 def test_non_admin_forbidden(client: TestClient) -> None:

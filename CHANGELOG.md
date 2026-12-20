@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- External identifiers are UUIDs (#249): every route, response schema
+  and audit reference addresses records by uuid; integer primary keys
+  are internal only. Migration 0004 backfills existing rows before
+  enforcing the columns.
+- The application is wired through one composition root (#248):
+  `runtime.py` declares settings, the session factory, DB sessions and
+  Rspamd clients on a that-depends container consumed by the API, the
+  milter, the scheduler and mgctl.
 - Database configuration is component-based: `MG_DATABASE_SERVER`,
   `MG_DATABASE_PORT`, `MG_DATABASE_USER`, `MG_DATABASE_PASSWORD` and
   `MG_DATABASE_NAME` are assembled into the SQLAlchemy URL (credentials

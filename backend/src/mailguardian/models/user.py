@@ -84,6 +84,7 @@ class WebauthnCredential(SQLModel, table=True):
     __tablename__ = "webauthn_credentials"
 
     id: int | None = Field(default=None, primary_key=True)
+    uuid: UUID = Field(default_factory=uuid4, index=True, unique=True)
     user_id: int = Field(foreign_key="users.id", index=True)
     credential_id: bytes = Field(index=True, unique=True)
     public_key: bytes

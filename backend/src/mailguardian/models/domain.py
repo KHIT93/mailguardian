@@ -1,6 +1,7 @@
 """Domains and domain membership."""
 
 from datetime import datetime
+from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, DateTime, UniqueConstraint
 from sqlmodel import Field, SQLModel
@@ -14,6 +15,7 @@ class Domain(SQLModel, table=True):
     __tablename__ = "domains"
 
     id: int | None = Field(default=None, primary_key=True)
+    uuid: UUID = Field(default_factory=uuid4, index=True, unique=True)
     name: str = Field(index=True, unique=True)
     outbound_enabled: bool = Field(default=False)
     # IPs allowed to relay outbound mail for this domain.

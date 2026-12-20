@@ -39,6 +39,12 @@ Conventions and gotchas for developers and AI agents. Complements
   Never construct engines or clients inline, and never reintroduce a DI
   container framework — the `next` branch's injector experiment is
   retired on DX grounds.
+- **UUIDs are the public handles.** Integer primary keys stay internal
+  (FK integrity, join performance); every externally addressable record
+  carries a `uuid` column, routes and response schemas use it
+  exclusively, and audit `target_id` values store uuids. New models get
+  a uuid — and remember PostgreSQL requires ORDER BY columns to appear
+  in GROUP BY.
 - **Tests run on a per-test SQLite file** (`db_url` fixture) with direct
   seeding through the `run_db` helper; the app's session dependency is
   overridden. Set `MG_TEST_DATABASE_URL` and the whole suite runs against

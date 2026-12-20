@@ -2,6 +2,7 @@
 
 import email
 import email.policy
+import uuid as uuidlib
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -14,6 +15,7 @@ from mailguardian.api.deps import AdminUserDep, RspamdClientDep, SessionDep
 from mailguardian.audit import log_action
 from mailguardian.config import get_settings
 from mailguardian.models import (
+    Domain,
     Message,
     MessageHeader,
     MessageRblReport,
@@ -45,8 +47,12 @@ _HTML_CLEANER = Cleaner(
 )
 
 
-async def _get_message_or_404(session: SessionDep, message_id: int) -> Message:
-    message = await session.get(Message, message_id)
+async def _get_message_or_404(
+    session: SessionDep, message_uuid: uuidlib.UUID
+) -> Message:
+    message = (
+        await session.exec(select(Message).where(Message.uuid == message_uuid))
+    ).first()
     if message is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Message not found"
@@ -82,7 +88,7 @@ async def list_messages(
     _admin: AdminUserDep,
     session: SessionDep,
     verdict: str | None = None,
-    domain_id: int | None = None,
+    domain_uuid: uuidlib.UUID | None = None,
     search: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -92,6 +98,16 @@ async def list_messages(
         Message.received_at.desc(), Message.id.desc()
     )
     count_query = select(func.count()).select_from(Message)
+    domain_id: int | None = None
+    if domain_uuid is not None:
+        domain = (
+            await session.exec(select(Domain).where(Domain.uuid == domain_uuid))
+        ).first()
+        if domain is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Domain not found"
+            )
+        domain_id = domain.id
     if verdict is not None:
         query = query.where(Message.verdict == verdict)
         count_query = count_query.where(Message.verdict == verdict)
@@ -113,10 +129,12 @@ async def list_messages(
     )
 
 
-@router.get("/{message_id}")
-async def get_message(message_id: int, _admin: AdminUserDep, session: SessionDep) -> MessageDetail:
+@router.get("/{message_uuid}")
+async def get_message(
+    message_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep
+) -> MessageDetail:
     """Everything about one message."""
-    message = await _get_message_or_404(session, message_id)
+    message = await _get_message_or_404(session, message_uuid)
     headers = (
         await session.exec(
             select(MessageHeader)
@@ -152,12 +170,12 @@ async def get_message(message_id: int, _admin: AdminUserDep, session: SessionDep
     )
 
 
-@router.get("/{message_id}/download")
+@router.get("/{message_uuid}/download")
 async def download_message(
-    message_id: int, _admin: AdminUserDep, session: SessionDep
+    message_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep
 ) -> FileResponse:
     """Download the stored EML (GLOSSARY: download as EML)."""
-    message = await _get_message_or_404(session, message_id)
+    message = await _get_message_or_404(session, message_uuid)
     path = _stored_file(message)
     return FileResponse(
         path,
@@ -166,12 +184,12 @@ async def download_message(
     )
 
 
-@router.get("/{message_id}/preview")
+@router.get("/{message_uuid}/preview")
 async def preview_message(
-    message_id: int, _admin: AdminUserDep, session: SessionDep
+    message_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep
 ) -> MessagePreview:
     """Sanitized body parts for safe display (no scripts, no events)."""
-    message = await _get_message_or_404(session, message_id)
+    message = await _get_message_or_404(session, message_uuid)
     path = _stored_file(message)
     parsed = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
     text: str | None = None
@@ -219,19 +237,22 @@ async def _learn_as(
         action=f"message.learned_{learned}",
         actor_id=admin_id,
         target_type="message",
-        target_id=message.id,
+        target_id=message.uuid,
     )
     await session.commit()
     await session.refresh(message)
     return MessageRead.from_message(message)
 
 
-@router.post("/{message_id}/mark-spam")
+@router.post("/{message_uuid}/mark-spam")
 async def mark_spam(
-    message_id: int, admin: AdminUserDep, session: SessionDep, rspamd: RspamdClientDep
+    message_uuid: uuidlib.UUID,
+    admin: AdminUserDep,
+    session: SessionDep,
+    rspamd: RspamdClientDep,
 ) -> MessageRead:
     """Mark a False Negative as spam (GLOSSARY: Learn)."""
-    message = await _get_message_or_404(session, message_id)
+    message = await _get_message_or_404(session, message_uuid)
     return await _learn_as(
         message,
         session,
@@ -241,12 +262,15 @@ async def mark_spam(
     )
 
 
-@router.post("/{message_id}/mark-ham")
+@router.post("/{message_uuid}/mark-ham")
 async def mark_ham(
-    message_id: int, admin: AdminUserDep, session: SessionDep, rspamd: RspamdClientDep
+    message_uuid: uuidlib.UUID,
+    admin: AdminUserDep,
+    session: SessionDep,
+    rspamd: RspamdClientDep,
 ) -> MessageRead:
     """Mark a False Positive as ham (GLOSSARY: Learn)."""
-    message = await _get_message_or_404(session, message_id)
+    message = await _get_message_or_404(session, message_uuid)
     return await _learn_as(
         message,
         session,
@@ -256,15 +280,15 @@ async def mark_ham(
     )
 
 
-@router.post("/{message_id}/release")
+@router.post("/{message_uuid}/release")
 async def release_message(
-    message_id: int,
+    message_uuid: uuidlib.UUID,
     admin: AdminUserDep,
     session: SessionDep,
     rspamd: RspamdClientDep,
 ) -> MessageRead:
     """Release a quarantined message: re-scan, then deliver (GLOSSARY: Release)."""
-    message = await _get_message_or_404(session, message_id)
+    message = await _get_message_or_404(session, message_uuid)
     if message.verdict != "quarantine":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -310,7 +334,7 @@ async def release_message(
         action="message.released",
         actor_id=admin.id,
         target_type="message",
-        target_id=message.id,
+        target_id=message.uuid,
         detail={
             "rescan_action": rescan.action,
             "rescan_score": rescan.score,
@@ -322,12 +346,12 @@ async def release_message(
     return MessageRead.from_message(message)
 
 
-@router.post("/{message_id}/resend")
+@router.post("/{message_uuid}/resend")
 async def resend_message(
-    message_id: int, admin: AdminUserDep, session: SessionDep
+    message_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep
 ) -> MessageRead:
     """Resend a stored message that never delivered (GLOSSARY: Resend)."""
-    message = await _get_message_or_404(session, message_id)
+    message = await _get_message_or_404(session, message_uuid)
     path = _stored_file(message)
     raw = path.read_bytes()
     settings = get_settings()
@@ -355,7 +379,7 @@ async def resend_message(
         action="message.resent",
         actor_id=admin.id,
         target_type="message",
-        target_id=message.id,
+        target_id=message.uuid,
         detail={"recipients": list(message.recipients)},
     )
     await session.commit()

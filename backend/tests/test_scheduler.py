@@ -57,7 +57,7 @@ def test_create_list_and_toggle_tasks(client: TestClient) -> None:
     listed = client.get(API, headers=headers).json()
     assert [t["name"] for t in listed] == ["sessions.cleanup"]
 
-    toggled = client.patch(f"{API}/{body['id']}", json={"enabled": False}, headers=headers)
+    toggled = client.patch(f"{API}/{body['uuid']}", json={"enabled": False}, headers=headers)
     assert toggled.status_code == 200
     assert toggled.json()["enabled"] is False
 
@@ -69,7 +69,7 @@ def test_trigger_marks_task_due(client: TestClient) -> None:
         API, json={"name": "sessions.cleanup", "interval_seconds": 300}, headers=headers
     ).json()
 
-    response = client.post(f"{API}/{task['id']}/run", headers=headers)
+    response = client.post(f"{API}/{task['uuid']}/run", headers=headers)
     assert response.status_code == 202
 
 

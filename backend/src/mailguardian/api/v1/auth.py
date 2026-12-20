@@ -1,5 +1,6 @@
 """Authentication endpoints: sessions, TOTP, passkeys, recovery codes."""
 
+import uuid
 from datetime import timedelta
 from typing import Annotated, Any
 
@@ -239,7 +240,7 @@ async def me(user: CurrentUserDep, session: SessionDep) -> MeResponse:
     )
     memberships = [
         UserDomainRead(
-            domain_id=domain.id, domain_name=domain.name, is_admin=link.is_admin
+            uuid=domain.uuid, domain_name=domain.name, is_admin=link.is_admin
         )
         for link, domain in rows.all()
     ]
@@ -470,15 +471,24 @@ async def list_passkeys(user: CurrentUserDep, session: SessionDep) -> list[Passk
             .order_by(WebauthnCredential.id)
         )
     ).all()
-    return [PasskeyRead(id=c.id, label=c.label, created_at=c.created_at, last_used_at=c.last_used_at) for c in rows]
+    return [
+        PasskeyRead(
+            uuid=c.uuid, label=c.label, created_at=c.created_at, last_used_at=c.last_used_at
+        )
+        for c in rows
+    ]
 
 
-@router.delete("/passkeys/{credential_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/passkeys/{credential_uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_passkey(
-    credential_id: int, user: CurrentUserDep, session: SessionDep
+    credential_uuid: uuid.UUID, user: CurrentUserDep, session: SessionDep
 ) -> None:
     """Remove one of the signed-in user's passkeys."""
-    credential = await session.get(WebauthnCredential, credential_id)
+    credential = (
+        await session.exec(
+            select(WebauthnCredential).where(WebauthnCredential.uuid == credential_uuid)
+        )
+    ).first()
     if credential is None or credential.user_id != user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Passkey not found"
@@ -489,7 +499,7 @@ async def delete_passkey(
         action="auth.passkey_deleted",
         actor_id=user.id,
         target_type="webauthn_credential",
-        target_id=credential_id,
+        target_id=credential.uuid,
     )
     await session.commit()
 

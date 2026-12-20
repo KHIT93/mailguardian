@@ -121,8 +121,8 @@ def test_domain_stats_include_zero_message_domains(
         {"domain_name": s["domain_name"], "total": s["total"], "quarantined": s["quarantined"]}
         for s in stats
     ] == [
-        {"domain_name": "quiet.example", "total": 0, "quarantined": 0},
         {"domain_name": "example.org", "total": 2, "quarantined": 1},
+        {"domain_name": "quiet.example", "total": 0, "quarantined": 0},
     ]
 
 

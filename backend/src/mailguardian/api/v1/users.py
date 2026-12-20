@@ -1,5 +1,7 @@
 """User administration endpoints."""
 
+import uuid as uuidlib
+
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
 
@@ -10,6 +12,17 @@ from mailguardian.schemas.user import UserCreate, UserRead, UserUpdate
 from mailguardian.security import hash_password
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+async def _get_user_or_404(session: SessionDep, user_uuid: uuidlib.UUID) -> User:
+    user = (
+        await session.exec(select(User).where(User.uuid == user_uuid))
+    ).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    return user
 
 
 @router.get("")
@@ -48,7 +61,7 @@ async def create_user(payload: UserCreate, admin: AdminUserDep, session: Session
         action="user.create",
         actor_id=admin.id,
         target_type="user",
-        target_id=user.id,
+        target_id=user.uuid,
         detail={"email": user.email, "is_admin": user.is_admin},
     )
     await session.commit()
@@ -56,27 +69,18 @@ async def create_user(payload: UserCreate, admin: AdminUserDep, session: Session
     return UserRead.model_validate(user)
 
 
-async def _get_user_or_404(session: SessionDep, user_id: int) -> User:
-    user = await session.get(User, user_id)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
-        )
-    return user
-
-
-@router.get("/{user_id}")
-async def get_user(user_id: int, _admin: AdminUserDep, session: SessionDep) -> UserRead:
+@router.get("/{user_uuid}")
+async def get_user(user_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep) -> UserRead:
     """Fetch one user."""
-    return UserRead.model_validate(await _get_user_or_404(session, user_id))
+    return UserRead.model_validate(await _get_user_or_404(session, user_uuid))
 
 
-@router.patch("/{user_id}")
+@router.patch("/{user_uuid}")
 async def update_user(
-    user_id: int, payload: UserUpdate, admin: AdminUserDep, session: SessionDep
+    user_uuid: uuidlib.UUID, payload: UserUpdate, admin: AdminUserDep, session: SessionDep
 ) -> UserRead:
     """Update a user; direct password sets, role and active changes."""
-    user = await _get_user_or_404(session, user_id)
+    user = await _get_user_or_404(session, user_uuid)
 
     if user.id == admin.id and (
         payload.is_admin is False or payload.is_active is False
@@ -95,7 +99,7 @@ async def update_user(
             action="user.password_set",
             actor_id=admin.id,
             target_type="user",
-            target_id=user.id,
+            target_id=user.uuid,
         )
     if payload.name is not None:
         user.name = payload.name
@@ -113,19 +117,19 @@ async def update_user(
             action="user.update",
             actor_id=admin.id,
             target_type="user",
-            target_id=user.id,
+            target_id=user.uuid,
         )
         await session.commit()
         await session.refresh(user)
     return UserRead.model_validate(user)
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{user_uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def deactivate_user(
-    user_id: int, admin: AdminUserDep, session: SessionDep
+    user_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep
 ) -> None:
     """Deactivate a user: sessions stop working, history is preserved."""
-    user = await _get_user_or_404(session, user_id)
+    user = await _get_user_or_404(session, user_uuid)
     if user.id == admin.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -138,15 +142,15 @@ async def deactivate_user(
         action="user.deactivate",
         actor_id=admin.id,
         target_type="user",
-        target_id=user.id,
+        target_id=user.uuid,
     )
     await session.commit()
 
 
-@router.delete("/{user_id}/totp", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_totp(user_id: int, admin: AdminUserDep, session: SessionDep) -> None:
+@router.delete("/{user_uuid}/totp", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_totp(user_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep) -> None:
     """Reset a user's TOTP enrollment and recovery codes."""
-    user = await _get_user_or_404(session, user_id)
+    user = await _get_user_or_404(session, user_uuid)
     user.totp_secret = None
     user.totp_enabled = False
     session.add(user)
@@ -159,15 +163,15 @@ async def reset_totp(user_id: int, admin: AdminUserDep, session: SessionDep) -> 
         action="user.totp_reset",
         actor_id=admin.id,
         target_type="user",
-        target_id=user.id,
+        target_id=user.uuid,
     )
     await session.commit()
 
 
-@router.delete("/{user_id}/passkeys", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_passkeys(user_id: int, admin: AdminUserDep, session: SessionDep) -> None:
+@router.delete("/{user_uuid}/passkeys", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_passkeys(user_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep) -> None:
     """Remove all of a user's passkeys."""
-    user = await _get_user_or_404(session, user_id)
+    user = await _get_user_or_404(session, user_uuid)
     for credential in (
         await session.exec(
             select(WebauthnCredential).where(WebauthnCredential.user_id == user.id)
@@ -179,6 +183,6 @@ async def reset_passkeys(user_id: int, admin: AdminUserDep, session: SessionDep)
         action="user.passkeys_reset",
         actor_id=admin.id,
         target_type="user",
-        target_id=user.id,
+        target_id=user.uuid,
     )
     await session.commit()

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Any
+from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, DateTime
 from sqlmodel import Field, SQLModel
@@ -15,6 +16,7 @@ class SchedulerTask(SQLModel, table=True):
     __tablename__ = "scheduler_tasks"
 
     id: int | None = Field(default=None, primary_key=True)
+    uuid: UUID = Field(default_factory=uuid4, index=True, unique=True)
     name: str = Field(index=True, unique=True)
     interval_seconds: int
     payload: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)

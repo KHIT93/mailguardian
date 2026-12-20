@@ -1,12 +1,9 @@
 import type { UserRead } from './api'
 
 export interface MessageRead {
-  id: number
   uuid: string
   received_at: string
   created_at: string
-  domain_id: number | null
-  node_id: number | null
   client_ip: string | null
   client_hostname: string | null
   sender: string | null
@@ -26,14 +23,12 @@ export interface MessageRead {
 }
 
 export interface MessageHeaderRead {
-  id: number
   position: number
   name: string
   value: string
 }
 
 export interface MessageScanReportRead {
-  id: number
   engine: string
   symbol: string
   score: number
@@ -41,7 +36,6 @@ export interface MessageScanReportRead {
 }
 
 export interface MessageRblRead {
-  id: number
   name: string
   client_ip: string | null
   listed: boolean
@@ -49,7 +43,6 @@ export interface MessageRblRead {
 }
 
 export interface MessageTransportRead {
-  id: number
   postfix_queue_id: string | null
   occurred_at: string
   event: string

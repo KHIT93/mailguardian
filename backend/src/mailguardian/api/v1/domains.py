@@ -1,6 +1,7 @@
 """Domain administration endpoints."""
 
 import re
+import uuid as uuidlib
 
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
@@ -32,8 +33,10 @@ def _validate_name(name: str) -> str:
     return name
 
 
-async def _get_domain_or_404(session: SessionDep, domain_id: int) -> Domain:
-    domain = await session.get(Domain, domain_id)
+async def _get_domain_or_404(session: SessionDep, domain_uuid: uuidlib.UUID) -> Domain:
+    domain = (
+        await session.exec(select(Domain).where(Domain.uuid == domain_uuid))
+    ).first()
     if domain is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Domain not found"
@@ -71,7 +74,7 @@ async def create_domain(
         action="domain.create",
         actor_id=admin.id,
         target_type="domain",
-        target_id=domain.id,
+        target_id=domain.uuid,
         detail={"name": domain.name},
     )
     await session.commit()
@@ -79,18 +82,20 @@ async def create_domain(
     return DomainRead.model_validate(domain)
 
 
-@router.get("/{domain_id}")
-async def get_domain(domain_id: int, _admin: AdminUserDep, session: SessionDep) -> DomainRead:
+@router.get("/{domain_uuid}")
+async def get_domain(
+    domain_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep
+) -> DomainRead:
     """Fetch one mail domain."""
-    return DomainRead.model_validate(await _get_domain_or_404(session, domain_id))
+    return DomainRead.model_validate(await _get_domain_or_404(session, domain_uuid))
 
 
-@router.patch("/{domain_id}")
+@router.patch("/{domain_uuid}")
 async def update_domain(
-    domain_id: int, payload: DomainUpdate, admin: AdminUserDep, session: SessionDep
+    domain_uuid: uuidlib.UUID, payload: DomainUpdate, admin: AdminUserDep, session: SessionDep
 ) -> DomainRead:
     """Update a mail domain: name, outbound processing, relay IPs."""
-    domain = await _get_domain_or_404(session, domain_id)
+    domain = await _get_domain_or_404(session, domain_uuid)
     if payload.name is not None:
         name = _validate_name(payload.name.strip().lower())
         existing = (
@@ -112,23 +117,23 @@ async def update_domain(
         action="domain.update",
         actor_id=admin.id,
         target_type="domain",
-        target_id=domain.id,
+        target_id=domain.uuid,
     )
     await session.commit()
     await session.refresh(domain)
     return DomainRead.model_validate(domain)
 
 
-@router.delete("/{domain_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{domain_uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_domain(
-    domain_id: int, admin: AdminUserDep, session: SessionDep
+    domain_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep
 ) -> None:
     """Delete a mail domain.
 
     Memberships and domain-scoped list entries are removed; registered
     messages keep their history with the domain reference cleared.
     """
-    domain = await _get_domain_or_404(session, domain_id)
+    domain = await _get_domain_or_404(session, domain_uuid)
     for link in (
         await session.exec(select(UserDomain).where(UserDomain.domain_id == domain.id))
     ).all():
@@ -145,22 +150,22 @@ async def delete_domain(
         action="domain.delete",
         actor_id=admin.id,
         target_type="domain",
-        target_id=domain.id,
+        target_id=domain.uuid,
         detail={"name": domain.name},
     )
     await session.delete(domain)
     await session.commit()
 
 
-@router.get("/{domain_id}/members")
+@router.get("/{domain_uuid}/members")
 async def list_members(
-    domain_id: int, _admin: AdminUserDep, session: SessionDep
+    domain_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep
 ) -> list[DomainMemberRead]:
     """List the users assigned to a domain."""
-    await _get_domain_or_404(session, domain_id)
+    domain = await _get_domain_or_404(session, domain_uuid)
     rows = await session.exec(
         select(UserDomain, User)
-        .where(UserDomain.domain_id == domain_id)
+        .where(UserDomain.domain_id == domain.id)
         .where(User.id == UserDomain.user_id)
         .order_by(UserDomain.id)  # type: ignore[attr-defined]
     )
@@ -170,16 +175,18 @@ async def list_members(
     ]
 
 
-@router.post("/{domain_id}/members", status_code=status.HTTP_201_CREATED)
+@router.post("/{domain_uuid}/members", status_code=status.HTTP_201_CREATED)
 async def add_member(
-    domain_id: int,
+    domain_uuid: uuidlib.UUID,
     payload: DomainMemberCreate,
     admin: AdminUserDep,
     session: SessionDep,
 ) -> DomainMemberRead:
     """Assign a user to a domain, optionally as its administrator."""
-    await _get_domain_or_404(session, domain_id)
-    user = await session.get(User, payload.user_id)
+    domain = await _get_domain_or_404(session, domain_uuid)
+    user = (
+        await session.exec(select(User).where(User.uuid == payload.user_uuid))
+    ).first()
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
@@ -187,8 +194,8 @@ async def add_member(
     existing = (
         await session.exec(
             select(UserDomain)
-            .where(UserDomain.domain_id == domain_id)
-            .where(UserDomain.user_id == payload.user_id)
+            .where(UserDomain.domain_id == domain.id)
+            .where(UserDomain.user_id == user.id)
         )
     ).first()
     if existing is not None:
@@ -197,7 +204,7 @@ async def add_member(
             detail="User is already a member of this domain",
         )
     link = UserDomain(
-        user_id=payload.user_id, domain_id=domain_id, is_admin=payload.is_admin
+        user_id=user.id, domain_id=domain.id, is_admin=payload.is_admin
     )
     session.add(link)
     await log_action(
@@ -205,23 +212,34 @@ async def add_member(
         action="domain.member_added",
         actor_id=admin.id,
         target_type="domain",
-        target_id=domain_id,
-        detail={"user_id": payload.user_id, "is_admin": payload.is_admin},
+        target_id=domain.uuid,
+        detail={"user_uuid": str(user.uuid), "is_admin": payload.is_admin},
     )
     await session.commit()
     return DomainMemberRead(user=UserRead.model_validate(user), is_admin=link.is_admin)
 
 
-@router.delete("/{domain_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{domain_uuid}/members/{user_uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_member(
-    domain_id: int, user_id: int, admin: AdminUserDep, session: SessionDep
+    domain_uuid: uuidlib.UUID,
+    user_uuid: uuidlib.UUID,
+    admin: AdminUserDep,
+    session: SessionDep,
 ) -> None:
     """Remove a user's assignment to a domain."""
+    domain = await _get_domain_or_404(session, domain_uuid)
+    user = (
+        await session.exec(select(User).where(User.uuid == user_uuid))
+    ).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
     link = (
         await session.exec(
             select(UserDomain)
-            .where(UserDomain.domain_id == domain_id)
-            .where(UserDomain.user_id == user_id)
+            .where(UserDomain.domain_id == domain.id)
+            .where(UserDomain.user_id == user.id)
         )
     ).first()
     if link is None:
@@ -235,7 +253,7 @@ async def remove_member(
         action="domain.member_removed",
         actor_id=admin.id,
         target_type="domain",
-        target_id=domain_id,
-        detail={"user_id": user_id},
+        target_id=domain.uuid,
+        detail={"user_uuid": str(user.uuid)},
     )
     await session.commit()

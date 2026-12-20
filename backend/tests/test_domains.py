@@ -1,5 +1,6 @@
 """Domain administration endpoint tests."""
 
+import uuid
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -53,7 +54,7 @@ def test_outbound_settings_and_ip_validation(client: TestClient) -> None:
     domain = create_domain(client, token, "example.org")
 
     updated = client.patch(
-        f"{API}/{domain['id']}",
+        f"{API}/{domain['uuid']}",
         json={"outbound_enabled": True, "allowed_outbound_ips": ["10.0.0.1", "2001:db8::1"]},
         headers=auth_headers(token),
     )
@@ -63,7 +64,7 @@ def test_outbound_settings_and_ip_validation(client: TestClient) -> None:
     assert body["allowed_outbound_ips"] == ["10.0.0.1", "2001:db8::1"]
 
     bad = client.patch(
-        f"{API}/{domain['id']}",
+        f"{API}/{domain['uuid']}",
         json={"allowed_outbound_ips": ["999.999.1.1"]},
         headers=auth_headers(token),
     )
@@ -76,21 +77,21 @@ def test_membership_lifecycle(client: TestClient) -> None:
     user = make_user(client, token, "alice@example.org")
 
     added = client.post(
-        f"{API}/{domain['id']}/members",
-        json={"user_id": user["id"], "is_admin": True},
+        f"{API}/{domain['uuid']}/members",
+        json={"user_uuid": user["uuid"], "is_admin": True},
         headers=auth_headers(token),
     )
     assert added.status_code == 201
     assert added.json()["is_admin"] is True
 
     duplicate = client.post(
-        f"{API}/{domain['id']}/members",
-        json={"user_id": user["id"]},
+        f"{API}/{domain['uuid']}/members",
+        json={"user_uuid": user["uuid"]},
         headers=auth_headers(token),
     )
     assert duplicate.status_code == 409
 
-    members = client.get(f"{API}/{domain['id']}/members", headers=auth_headers(token))
+    members = client.get(f"{API}/{domain['uuid']}/members", headers=auth_headers(token))
     assert [m["user"]["email"] for m in members.json()] == ["alice@example.org"]
 
     # the membership shows up in the user's own profile
@@ -100,11 +101,11 @@ def test_membership_lifecycle(client: TestClient) -> None:
     assert me["domains"][0]["is_admin"] is True
 
     removed = client.delete(
-        f"{API}/{domain['id']}/members/{user['id']}", headers=auth_headers(token)
+        f"{API}/{domain['uuid']}/members/{user['uuid']}", headers=auth_headers(token)
     )
     assert removed.status_code == 204
     again = client.delete(
-        f"{API}/{domain['id']}/members/{user['id']}", headers=auth_headers(token)
+        f"{API}/{domain['uuid']}/members/{user['uuid']}", headers=auth_headers(token)
     )
     assert again.status_code == 404
 
@@ -114,14 +115,14 @@ def test_delete_domain_clears_references(client: TestClient) -> None:
     domain = create_domain(client, token, "example.org")
     user = make_user(client, token, "alice@example.org")
     client.post(
-        f"{API}/{domain['id']}/members",
-        json={"user_id": user["id"]},
+        f"{API}/{domain['uuid']}/members",
+        json={"user_uuid": user["uuid"]},
         headers=auth_headers(token),
     )
 
-    deleted = client.delete(f"{API}/{domain['id']}", headers=auth_headers(token))
+    deleted = client.delete(f"{API}/{domain['uuid']}", headers=auth_headers(token))
     assert deleted.status_code == 204
-    assert client.get(f"{API}/{domain['id']}", headers=auth_headers(token)).status_code == 404
+    assert client.get(f"{API}/{domain['uuid']}", headers=auth_headers(token)).status_code == 404
 
     # recreating the same domain works after deletion
     assert create_domain(client, token, "example.org")["name"] == "example.org"
@@ -140,4 +141,4 @@ def test_non_admin_forbidden(client: TestClient) -> None:
 
 def test_missing_domain_returns_404(client: TestClient) -> None:
     token = bootstrap(client)["token"]
-    assert client.get(f"{API}/999", headers=auth_headers(token)).status_code == 404
+    assert client.get(f"{API}/{uuid.uuid4()}", headers=auth_headers(token)).status_code == 404

@@ -1,6 +1,7 @@
 """Allow/block list entries (GLOSSARY: Allow List / Block List)."""
 
 from datetime import datetime
+from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime
 from sqlmodel import Field, SQLModel
@@ -15,6 +16,7 @@ class ListEntry(SQLModel, table=True):
     __tablename__ = "list_entries"
 
     id: int | None = Field(default=None, primary_key=True)
+    uuid: UUID = Field(default_factory=uuid4, index=True, unique=True)
     kind: str = Field(index=True)  # "allow" | "block"
     entry_type: str = Field(index=True)  # "sender" | "host" | "domain"
     value: str = Field(index=True)

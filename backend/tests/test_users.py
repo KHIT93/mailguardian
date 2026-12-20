@@ -1,5 +1,6 @@
 """User administration endpoint tests."""
 
+import uuid
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -62,7 +63,7 @@ def test_admin_sets_password_directly(client: TestClient) -> None:
     user = make_user(client, admin_token, "alice@example.org")
 
     response = client.patch(
-        f"{API}/{user['id']}",
+        f"{API}/{user['uuid']}",
         json={"password": "brand new password"},
         headers=auth_headers(admin_token),
     )
@@ -81,7 +82,7 @@ def test_admin_can_promote_user(client: TestClient) -> None:
     user = make_user(client, admin_token, "alice@example.org")
 
     response = client.patch(
-        f"{API}/{user['id']}", json={"is_admin": True}, headers=auth_headers(admin_token)
+        f"{API}/{user['uuid']}", json={"is_admin": True}, headers=auth_headers(admin_token)
     )
     assert response.status_code == 200
     assert response.json()["is_admin"] is True
@@ -92,14 +93,14 @@ def test_admin_can_promote_user(client: TestClient) -> None:
 
 def test_admin_cannot_demote_or_deactivate_self(client: TestClient) -> None:
     admin = bootstrap(client)
-    token, admin_id = admin["token"], admin["user"]["id"]
+    token, admin_uuid = admin["token"], admin["user"]["uuid"]
 
     demote = client.patch(
-        f"{API}/{admin_id}", json={"is_admin": False}, headers=auth_headers(token)
+        f"{API}/{admin_uuid}", json={"is_admin": False}, headers=auth_headers(token)
     )
     assert demote.status_code == 400
 
-    deactivate = client.delete(f"{API}/{admin_id}", headers=auth_headers(token))
+    deactivate = client.delete(f"{API}/{admin_uuid}", headers=auth_headers(token))
     assert deactivate.status_code == 400
 
 
@@ -107,7 +108,7 @@ def test_deactivate_user_blocks_login(client: TestClient) -> None:
     admin_token = bootstrap(client)["token"]
     user = make_user(client, admin_token, "alice@example.org")
 
-    deleted = client.delete(f"{API}/{user['id']}", headers=auth_headers(admin_token))
+    deleted = client.delete(f"{API}/{user['uuid']}", headers=auth_headers(admin_token))
     assert deleted.status_code == 204
 
     blocked = login(client, "alice@example.org")
@@ -118,14 +119,14 @@ def test_deactivate_user_blocks_login(client: TestClient) -> None:
 def test_admin_resets_totp(client: TestClient) -> None:
     admin_token = bootstrap(client)["token"]
     user_token = login(client).json()["token"]
-    user_id = client.get(
+    user_uuid = client.get(
         "/api/v1/auth/me", headers=auth_headers(user_token)
-    ).json()["user"]["id"]
+    ).json()["user"]["uuid"]
 
     secret, _ = enable_totp(client, user_token)
     assert login(client).status_code == 401
 
-    reset = client.delete(f"{API}/{user_id}/totp", headers=auth_headers(admin_token))
+    reset = client.delete(f"{API}/{user_uuid}/totp", headers=auth_headers(admin_token))
     assert reset.status_code == 204
 
     # password-only login works again without the second factor
@@ -134,4 +135,4 @@ def test_admin_resets_totp(client: TestClient) -> None:
 
 def test_missing_user_returns_404(client: TestClient) -> None:
     admin_token = bootstrap(client)["token"]
-    assert client.get(f"{API}/999", headers=auth_headers(admin_token)).status_code == 404
+    assert client.get(f"{API}/{uuid.uuid4()}", headers=auth_headers(admin_token)).status_code == 404

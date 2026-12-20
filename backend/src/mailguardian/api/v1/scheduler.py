@@ -1,5 +1,7 @@
 """Scheduler endpoints."""
 
+import uuid as uuidlib
+
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
 
@@ -12,8 +14,22 @@ from mailguardian.schemas.task import (
     SchedulerTaskRead,
     SchedulerTaskUpdate,
 )
+from mailguardian.utils import utcnow
 
 router = APIRouter(prefix="/scheduler", tags=["scheduler"])
+
+
+async def _get_task_or_404(
+    session: SessionDep, task_uuid: uuidlib.UUID
+) -> SchedulerTask:
+    task = (
+        await session.exec(select(SchedulerTask).where(SchedulerTask.uuid == task_uuid))
+    ).first()
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Task not found"
+        )
+    return task
 
 
 @router.get("")
@@ -52,7 +68,7 @@ async def create_task(
         action="scheduler.task_created",
         actor_id=admin.id,
         target_type="scheduler_task",
-        target_id=task.id,
+        target_id=task.uuid,
         detail={"name": task.name, "interval_seconds": task.interval_seconds},
     )
     await session.commit()
@@ -60,16 +76,15 @@ async def create_task(
     return SchedulerTaskRead.model_validate(task)
 
 
-@router.patch("/{task_id}")
+@router.patch("/{task_uuid}")
 async def update_task(
-    task_id: int, payload: SchedulerTaskUpdate, admin: AdminUserDep, session: SessionDep
+    task_uuid: uuidlib.UUID,
+    payload: SchedulerTaskUpdate,
+    admin: AdminUserDep,
+    session: SessionDep,
 ) -> SchedulerTaskRead:
     """Toggle or reschedule a task."""
-    task = await session.get(SchedulerTask, task_id)
-    if task is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Task not found"
-        )
+    task = await _get_task_or_404(session, task_uuid)
     if payload.enabled is not None:
         task.enabled = payload.enabled
     if payload.interval_seconds is not None:
@@ -80,23 +95,19 @@ async def update_task(
         action="scheduler.task_updated",
         actor_id=admin.id,
         target_type="scheduler_task",
-        target_id=task.id,
+        target_id=task.uuid,
     )
     await session.commit()
     await session.refresh(task)
     return SchedulerTaskRead.model_validate(task)
 
 
-@router.post("/{task_id}/run", status_code=status.HTTP_202_ACCEPTED)
-async def trigger_task(task_id: int, _admin: AdminUserDep, session: SessionDep) -> dict[str, str]:
+@router.post("/{task_uuid}/run", status_code=status.HTTP_202_ACCEPTED)
+async def trigger_task(
+    task_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep
+) -> dict[str, str]:
     """Mark a task due now; the runner picks it up on its next tick."""
-    task = await session.get(SchedulerTask, task_id)
-    if task is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Task not found"
-        )
-    from mailguardian.utils import utcnow
-
+    task = await _get_task_or_404(session, task_uuid)
     task.next_run_at = utcnow()
     session.add(task)
     await session.commit()

@@ -1,5 +1,6 @@
 """Auth API schemas."""
 
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -36,7 +37,7 @@ class TokenResponse(BaseModel):
 class UserDomainRead(BaseModel):
     """A domain a user belongs to."""
 
-    domain_id: int
+    uuid: uuid.UUID
     domain_name: str
     is_admin: bool
 
@@ -97,7 +98,7 @@ class PasskeyFinishRequest(BaseModel):
 class PasskeyRead(BaseModel):
     """A registered passkey."""
 
-    id: int
+    uuid: uuid.UUID
     label: str | None
     created_at: datetime
     last_used_at: datetime | None
