@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The entire Transport Log is browsable (#233): per-message relay
+  attempts were already on the detail view; the admin-only
+  `GET /api/v1/transport-log` now pages through the full processing
+  log — including entries that never correlated to a registered
+  message — with queue-id, event and time-range filters, and a
+  message link where correlation exists. The console gains a Transport
+  page with the same filters and jump-to-message links.
 - The audit log is complete, and it defends the sign-in (#234): failed
   passkey completions are now audited alongside password/MFA failures,
   and an IP that exceeds a configurable budget of failed sign-ins

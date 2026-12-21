@@ -55,6 +55,14 @@ if (token.value) {
             Audit
           </UButton>
           <UButton
+            to="/transport"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-truck"
+          >
+            Transport
+          </UButton>
+          <UButton
             to="/symbols"
             variant="ghost"
             color="neutral"

@@ -15,6 +15,7 @@ from mailguardian.api.v1 import (
     scheduler,
     stats,
     symbols,
+    transport_log,
     users,
 )
 
@@ -31,4 +32,5 @@ api_router.include_router(nodes.router)
 api_router.include_router(scheduler.router)
 api_router.include_router(stats.router)
 api_router.include_router(symbols.router)
+api_router.include_router(transport_log.router)
 api_router.include_router(users.router)

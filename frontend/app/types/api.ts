@@ -135,4 +135,19 @@ export interface AuditLogRead {
   ip: string | null
 }
 
+export interface TransportEntryRead {
+  postfix_queue_id: string | null
+  occurred_at: string
+  event: string
+  detail: string | null
+  message_uuid: string | null
+}
+
+export interface TransportPage {
+  items: TransportEntryRead[]
+  total: number
+  limit: number
+  offset: number
+}
+
 export type { UserRead }

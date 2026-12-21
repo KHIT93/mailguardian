@@ -88,6 +88,26 @@ class MessageTransportRead(BaseModel):
     detail: str | None
 
 
+class TransportEntryRead(BaseModel):
+    """One relay attempt in the full processing log, with its message
+    handle when the entry is correlated."""
+
+    postfix_queue_id: str | None
+    occurred_at: datetime
+    event: str
+    detail: str | None
+    message_uuid: uuid.UUID | None
+
+
+class TransportPage(BaseModel):
+    """One page of the processing log."""
+
+    items: list[TransportEntryRead]
+    total: int
+    limit: int
+    offset: int
+
+
 class MessageDetail(BaseModel):
     """Everything about one message."""
 
