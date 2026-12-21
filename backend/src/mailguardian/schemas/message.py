@@ -112,3 +112,16 @@ class MessagePreview(BaseModel):
 
     text: str | None
     html: str | None
+
+
+class MessageBulkDeleteRequest(BaseModel):
+    """The messages an operator wants gone, by public handle."""
+
+    uuids: list[uuid.UUID]
+
+
+class MessageBulkDeleteResult(BaseModel):
+    """What a bulk delete actually removed."""
+
+    deleted: list[uuid.UUID]
+    missing: list[uuid.UUID]

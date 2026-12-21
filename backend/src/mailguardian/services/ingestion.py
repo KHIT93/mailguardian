@@ -20,6 +20,7 @@ from mailguardian.models import (
     MessageHeader,
     MessageRblReport,
     MessageScanReport,
+    MessageTransportEntry,
 )
 from mailguardian.services import policy
 from mailguardian.services.rspamd import RspamdCheckResult
@@ -75,6 +76,29 @@ def store_raw_message(settings: Settings, message_uuid: str, raw: bytes) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(raw)
     return relative
+
+
+async def delete_stored_message(
+    session: AsyncSession, settings: Settings, message: Message
+) -> None:
+    """Remove one message with all its records and its stored EML.
+
+    Children are deleted explicitly (the foreign keys carry no ON
+    DELETE cascade); the stored file is unlinked when present. The
+    caller commits the transaction.
+    """
+    for model in (MessageHeader, MessageRblReport, MessageScanReport):
+        rows = await session.exec(select(model).where(model.message_id == message.id))
+        for row in rows.all():
+            await session.delete(row)
+    transport = await session.exec(
+        select(MessageTransportEntry).where(MessageTransportEntry.message_id == message.id)
+    )
+    for entry in transport.all():
+        await session.delete(entry)
+    if message.stored_path:
+        store_file_path(settings, message.stored_path).unlink(missing_ok=True)
+    await session.delete(message)
 
 
 async def register_message(

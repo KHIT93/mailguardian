@@ -31,6 +31,14 @@ if (token.value) {
             Messages
           </UButton>
           <UButton
+            to="/quarantine"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-shield-alert"
+          >
+            Quarantine
+          </UButton>
+          <UButton
             to="/policies"
             variant="ghost"
             color="neutral"

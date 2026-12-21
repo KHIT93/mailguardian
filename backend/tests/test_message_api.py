@@ -162,6 +162,27 @@ def test_list_filters_and_pagination(
     empty = client.get(f"{API}?verdict=reject", headers=headers).json()
     assert empty["total"] == 0
 
+    # only the quarantined message is currently held (unreleased)
+    held = client.get(
+        f"{API}?verdict=quarantine&released=false", headers=headers
+    ).json()
+    assert held["total"] == 1
+    assert held["items"][0]["uuid"] == quarantined
+
+    # date range: an empty window excludes both
+    none_in_range = client.get(
+        f"{API}?received_from=2020-01-01T00:00:00Z&received_to=2020-01-02T00:00:00Z",
+        headers=headers,
+    ).json()
+    assert none_in_range["total"] == 0
+
+    # a wide window includes both
+    wide = client.get(
+        f"{API}?received_from=2020-01-01T00:00:00Z&received_to=2100-01-01T00:00:00Z",
+        headers=headers,
+    ).json()
+    assert wide["total"] == 2
+
 
 def test_detail_includes_children(
     client: Any,
@@ -338,3 +359,56 @@ def test_non_admin_forbidden(
     user_token = login(client, "alice@example.org").json()["token"]
 
     assert client.get(API, headers=auth_headers(user_token)).status_code == 403
+
+
+def test_bulk_delete_removes_records_and_files(
+    client: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_db: SessionFn,
+) -> None:
+    settings, _, token, (quarantined, delivered) = setup_env(
+        client, tmp_path, monkeypatch, run_db
+    )
+    headers = auth_headers(token)
+
+    from sqlmodel import select as sqlmodel_select
+
+    async def stored_path(session: AsyncSession) -> str | None:
+        from mailguardian.models import Message
+
+        message = (
+            await session.exec(
+                sqlmodel_select(Message).where(Message.uuid == uuid.UUID(quarantined))
+            )
+        ).first()
+        return message.stored_path if message else None
+
+    relative = run_db(stored_path)
+    stored_file = tmp_path / "store" / relative
+    assert stored_file.is_file()
+
+    unknown = str(uuid.uuid4())
+    response = client.post(
+        f"{API}/bulk-delete",
+        json={"uuids": [quarantined, unknown]},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["deleted"] == [quarantined]
+    assert body["missing"] == [unknown]
+
+    # the row, its children and the stored EML are gone
+    assert client.get(f"{API}/{quarantined}", headers=headers).status_code == 404
+    assert not stored_file.exists()
+    remaining = client.get(API, headers=headers).json()
+    assert remaining["total"] == 1
+    assert remaining["items"][0]["uuid"] == delivered
+
+    # the operator action is audit-logged once
+    log = client.get("/api/v1/audit-log?action=message.bulk_deleted", headers=headers)
+    entries = log.json()
+    assert len(entries) == 1
+    assert entries[0]["detail"]["deleted"] == [quarantined]
+    assert entries[0]["detail"]["missing"] == 1

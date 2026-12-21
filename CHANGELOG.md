@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The quarantine browser closes the MailWatch-parity gaps (#229): a
+  dedicated console view over held messages — date-range and text
+  filters, safe inline preview (sandboxed iframe over the sanitized
+  body), release with re-scan, EML download, and bulk delete with a
+  confirmation step. The messages list gained
+  `received_from`/`received_to`/`released` filters, and
+  `POST /api/v1/messages/bulk-delete` removes messages with all their
+  records and stored EML files (one audit entry per operator action,
+  per-message outcomes in its detail).
 - The Bayes learn loop is closed and visible (#230): mark spam/ham now
   call the Rspamd **controller** worker's `/learnspam`/`/learnham`
   (they were mistakenly posted to the normal worker, which does not

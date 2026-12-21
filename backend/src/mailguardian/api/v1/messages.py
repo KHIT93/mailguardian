@@ -3,6 +3,7 @@
 import email
 import email.policy
 import uuid as uuidlib
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -28,6 +29,8 @@ from mailguardian.models import (
     MessageTransportEntry,
 )
 from mailguardian.schemas.message import (
+    MessageBulkDeleteRequest,
+    MessageBulkDeleteResult,
     MessageDetail,
     MessageHeaderRead,
     MessagePage,
@@ -95,6 +98,9 @@ async def list_messages(
     verdict: str | None = None,
     domain_uuid: uuidlib.UUID | None = None,
     search: str | None = None,
+    received_from: datetime | None = None,
+    received_to: datetime | None = None,
+    released: bool | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> MessagePage:
@@ -121,6 +127,20 @@ async def list_messages(
         count_query = count_query.where(Message.domain_id == domain_id)
     if search:
         condition = _search_condition(search)
+        query = query.where(condition)
+        count_query = count_query.where(condition)
+    if received_from is not None:
+        query = query.where(Message.received_at >= received_from)
+        count_query = count_query.where(Message.received_at >= received_from)
+    if received_to is not None:
+        query = query.where(Message.received_at <= received_to)
+        count_query = count_query.where(Message.received_at <= received_to)
+    if released is not None:
+        condition = (
+            Message.released_at.is_not(None)
+            if released
+            else Message.released_at.is_(None)
+        )
         query = query.where(condition)
         count_query = count_query.where(condition)
 
@@ -353,6 +373,41 @@ async def release_message(
     await session.commit()
     await session.refresh(message)
     return MessageRead.from_message(message)
+
+
+@router.post("/bulk-delete")
+async def bulk_delete_messages(
+    payload: MessageBulkDeleteRequest,
+    admin: AdminUserDep,
+    session: SessionDep,
+) -> MessageBulkDeleteResult:
+    """Remove messages with all their records and stored EML files.
+
+    One audit entry records the whole operator action; the per-message
+    outcome rides in its detail.
+    """
+    settings = get_settings()
+    deleted: list[uuidlib.UUID] = []
+    missing: list[uuidlib.UUID] = []
+    for message_uuid in payload.uuids:
+        message = (
+            await session.exec(select(Message).where(Message.uuid == message_uuid))
+        ).first()
+        if message is None:
+            missing.append(message_uuid)
+            continue
+        await ingestion.delete_stored_message(session, settings, message)
+        deleted.append(message_uuid)
+    await log_action(
+        session,
+        action="message.bulk_deleted",
+        actor_id=admin.id,
+        target_type="message",
+        target_id=f"{len(deleted)} messages",
+        detail={"deleted": [str(u) for u in deleted], "missing": len(missing)},
+    )
+    await session.commit()
+    return MessageBulkDeleteResult(deleted=deleted, missing=missing)
 
 
 @router.post("/{message_uuid}/resend")
