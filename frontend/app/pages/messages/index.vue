@@ -4,25 +4,30 @@ import type { MessagePage } from '~/types/api'
 useHead({ title: 'Messages — MailGuardian' })
 
 const route = useRoute()
-const verdict = ref<string>((route.query.verdict as string) || '')
+const verdict = ref<string>((route.query.verdict as string) || 'all')
 const search = ref<string>((route.query.search as string) || '')
 const domainUuid = ref<string>((route.query.domain_uuid as string) || '')
 const offset = ref(0)
 const limit = 25
 
 const query = computed(() => ({
-  ...(verdict.value ? { verdict: verdict.value } : {}),
+  ...(verdict.value !== 'all' ? { verdict: verdict.value } : {}),
   ...(search.value ? { search: search.value } : {}),
   ...(domainUuid.value ? { domain_uuid: domainUuid.value } : {}),
   limit,
   offset: offset.value,
 }))
 
-const { data: page, pending, refresh } = await useAsyncData<MessagePage>(
+const { data: page, pending, status, refresh } = await useAsyncData<MessagePage>(
   'messages',
   () => apiFetch<MessagePage>('/api/v1/messages', { query: query.value }),
   { server: false, lazy: true, watch: [query] },
 )
+
+// `server: false` skips the fetch during SSR, where `pending` is false
+// and `status` stays 'idle'; treat that as loading too so the server and
+// client render the same spinner (no hydration mismatch).
+const loading = computed(() => pending.value || status.value === 'idle')
 
 watchDebounced(search, () => (offset.value = 0), { debounce: 300 })
 
@@ -54,7 +59,7 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
       <USelect
         v-model="verdict"
         :items="[
-          { label: 'All verdicts', value: '' },
+          { label: 'All verdicts', value: 'all' },
           { label: 'Deliver', value: 'deliver' },
           { label: 'Add header', value: 'add_header' },
           { label: 'Quarantine', value: 'quarantine' },
@@ -74,7 +79,7 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
     <LearnFeedback />
 
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
-      <div v-if="pending" class="p-8 text-center text-muted">
+      <div v-if="loading" class="p-8 text-center text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
       </div>
 

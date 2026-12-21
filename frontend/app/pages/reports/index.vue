@@ -12,11 +12,16 @@ const windowDays = ref(7)
 
 const query = computed(() => ({ days: windowDays.value }))
 
-const { data: volumes, pending } = await useAsyncData<VolumePoint[]>(
+const { data: volumes, pending, status } = await useAsyncData<VolumePoint[]>(
   'report-volumes',
   () => apiFetch<VolumePoint[]>('/api/v1/stats/volumes', { query: query.value }),
   { server: false, lazy: true, watch: [query] },
 )
+
+// `server: false` skips the fetch during SSR, where `pending` is false
+// and `status` stays 'idle'; treat that as loading too so the server and
+// client render the same spinner (no hydration mismatch).
+const loading = computed(() => pending.value || status.value === 'idle')
 const { data: verdicts } = await useAsyncData<VerdictBreakdown[]>(
   'report-verdicts',
   () => apiFetch<VerdictBreakdown[]>('/api/v1/stats/verdicts', { query: query.value }),
@@ -79,7 +84,7 @@ function fmtDate(value: string) {
       <template #header>
         <span class="font-semibold text-sm">Volumes over time</span>
       </template>
-      <div v-if="pending" class="h-32 text-center text-muted">
+      <div v-if="loading" class="h-32 text-center text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline mt-10" />
       </div>
       <div v-else class="space-y-3">

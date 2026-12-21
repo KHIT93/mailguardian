@@ -12,11 +12,16 @@ useHead({ title: 'Dashboard — MailGuardian' })
 
 const toast = useToast()
 
-const { data: system, pending: systemPending } = await useAsyncData<SystemStatus>(
+const { data: system, pending: systemPending, status: systemStatus } = await useAsyncData<SystemStatus>(
   'dashboard-system',
   () => apiFetch<SystemStatus>('/api/v1/dashboard/system'),
   { server: false, lazy: true },
 )
+
+// `server: false` skips the fetch during SSR, where `pending` is false
+// and `status` stays 'idle'; treat that as loading too so the server and
+// client render the same spinner (no hydration mismatch).
+const systemLoading = computed(() => systemPending.value || systemStatus.value === 'idle')
 
 const { data: summary } = await useAsyncData<StatsSummary>(
   'dashboard-summary',
@@ -131,7 +136,7 @@ async function deleteEntry() {
     </div>
 
     <!-- Services -->
-    <div v-if="systemPending" class="text-center text-muted py-4">
+    <div v-if="systemLoading" class="text-center text-muted py-4">
       <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
     </div>
     <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

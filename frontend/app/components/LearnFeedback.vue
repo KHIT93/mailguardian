@@ -4,7 +4,7 @@ import type { LearnStatsRead } from '~/types/api'
 // The Bayes feedback loop at a glance (GLOSSARY: Learn): counts from
 // the Rspamd controller, with a clear error state when it is unreachable.
 
-const { data, error, pending } = await useAsyncData<LearnStatsRead>(
+const { data, error, pending, status } = await useAsyncData<LearnStatsRead>(
   'learn-stats',
   () => apiFetch<LearnStatsRead>('/api/v1/learn/stats'),
   { server: false, lazy: true },
@@ -19,7 +19,7 @@ const { data, error, pending } = await useAsyncData<LearnStatsRead>(
         Learning feedback
       </span>
 
-      <span v-if="pending" class="text-sm text-muted">
+      <span v-if="pending || status === 'idle'" class="text-sm text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin inline" />
       </span>
 

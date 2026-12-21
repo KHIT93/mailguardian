@@ -3,11 +3,16 @@ import type { MetricRead, SymbolGroup } from '~/types/api'
 
 useHead({ title: 'Symbols — MailGuardian' })
 
-const { data: groups, pending } = await useAsyncData<SymbolGroup[]>(
+const { data: groups, pending, status } = await useAsyncData<SymbolGroup[]>(
   'symbols',
   () => apiFetch<SymbolGroup[]>('/api/v1/symbols'),
   { server: false, lazy: true },
 )
+
+// `server: false` skips the fetch during SSR, where `pending` is false
+// and `status` stays 'idle'; treat that as loading too so the server and
+// client render the same spinner (no hydration mismatch).
+const loading = computed(() => pending.value || status.value === 'idle')
 
 const { data: metric } = await useAsyncData<MetricRead>(
   'metric',
@@ -75,7 +80,7 @@ function weightColor(weight: number) {
     </UCard>
 
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
-      <div v-if="pending" class="p-8 text-center text-muted">
+      <div v-if="loading" class="p-8 text-center text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
       </div>
 

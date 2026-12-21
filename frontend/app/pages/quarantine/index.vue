@@ -22,11 +22,16 @@ const query = computed(() => ({
   offset: offset.value,
 }))
 
-const { data: page, pending, refresh } = await useAsyncData<MessagePage>(
+const { data: page, pending, status, refresh } = await useAsyncData<MessagePage>(
   'quarantine',
   () => apiFetch<MessagePage>('/api/v1/messages', { query: query.value }),
   { server: false, lazy: true, watch: [query] },
 )
+
+// `server: false` skips the fetch during SSR, where `pending` is false
+// and `status` stays 'idle'; treat that as loading too so the server and
+// client render the same spinner (no hydration mismatch).
+const loading = computed(() => pending.value || status.value === 'idle')
 
 watchDebounced([search, receivedFrom, receivedTo, showReleased], () => {
   offset.value = 0
@@ -197,7 +202,7 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
     </div>
 
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
-      <div v-if="pending" class="p-8 text-center text-muted">
+      <div v-if="loading" class="p-8 text-center text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
       </div>
 

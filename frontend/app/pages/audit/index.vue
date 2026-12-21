@@ -3,23 +3,28 @@ import type { AuditLogRead } from '~/types/api'
 
 useHead({ title: 'Audit log — MailGuardian' })
 
-const action = ref('')
-const targetType = ref('')
+const action = ref('all')
+const targetType = ref('all')
 const offset = ref(0)
 const limit = 50
 
 const query = computed(() => ({
-  ...(action.value ? { action: action.value } : {}),
-  ...(targetType.value ? { target_type: targetType.value } : {}),
+  ...(action.value !== 'all' ? { action: action.value } : {}),
+  ...(targetType.value !== 'all' ? { target_type: targetType.value } : {}),
   limit,
   offset: offset.value,
 }))
 
-const { data: entries, pending, refresh } = await useAsyncData<AuditLogRead[]>(
+const { data: entries, pending, status, refresh } = await useAsyncData<AuditLogRead[]>(
   'audit-log',
   () => apiFetch<AuditLogRead[]>('/api/v1/audit-log', { query: query.value }),
   { server: false, lazy: true, watch: [query] },
 )
+
+// `server: false` skips the fetch during SSR, where `pending` is false
+// and `status` stays 'idle'; treat that as loading too so the server and
+// client render the same spinner (no hydration mismatch).
+const loading = computed(() => pending.value || status.value === 'idle')
 
 watchDebounced([action, targetType], () => {
   offset.value = 0
@@ -65,7 +70,7 @@ const knownActions = [
       <USelect
         v-model="action"
         :items="[
-          { label: 'All actions', value: '' },
+          { label: 'All actions', value: 'all' },
           ...knownActions.map(a => ({ label: a, value: a })),
         ]"
         class="w-56"
@@ -74,7 +79,7 @@ const knownActions = [
       <USelect
         v-model="targetType"
         :items="[
-          { label: 'All targets', value: '' },
+          { label: 'All targets', value: 'all' },
           { label: 'message', value: 'message' },
           { label: 'list_entry', value: 'list_entry' },
           { label: 'domain', value: 'domain' },
@@ -86,7 +91,7 @@ const knownActions = [
     </div>
 
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
-      <div v-if="pending" class="p-8 text-center text-muted">
+      <div v-if="loading" class="p-8 text-center text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
       </div>
 

@@ -15,11 +15,16 @@ const query = computed(() => ({
   offset: offset.value,
 }))
 
-const { data: page, pending, refresh } = await useAsyncData<TransportPage>(
+const { data: page, pending, status, refresh } = await useAsyncData<TransportPage>(
   'transport-log',
   () => apiFetch<TransportPage>('/api/v1/transport-log', { query: query.value }),
   { server: false, lazy: true, watch: [query] },
 )
+
+// `server: false` skips the fetch during SSR, where `pending` is false
+// and `status` stays 'idle'; treat that as loading too so the server and
+// client render the same spinner (no hydration mismatch).
+const loading = computed(() => pending.value || status.value === 'idle')
 
 watchDebounced(queueId, () => (offset.value = 0), { debounce: 300 })
 
@@ -56,7 +61,7 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
     </div>
 
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
-      <div v-if="pending" class="p-8 text-center text-muted">
+      <div v-if="loading" class="p-8 text-center text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
       </div>
 
