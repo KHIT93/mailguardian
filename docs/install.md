@@ -84,6 +84,13 @@ Internet ──▶ Postfix (bare metal)
 - **Rspamd owns the Verdict**; MailGuardian stores, explains and
   enforces it, and feeds operator corrections back via
   `/learnspam` and `/learnham`.
+- **Allow/block lists are live Rspamd maps**: the console writes list
+  entries to PostgreSQL and renders them into the Redis hashes the
+  maintained `local.d/multimap.conf` rules read (`mg:allow:*`,
+  `mg:block:*`). Changes apply on Rspamd's map poll cycle — no Postfix
+  or Rspamd restart — and a `policy.sync` scheduler job re-renders
+  periodically, so a Redis flush self-heals. `mgctl policy-sync` forces
+  a render by hand.
 - **Scheduler jobs** tail the Postfix and Rspamd logs into the Transport
   Log; offsets live in the task payload, so restarts are safe.
 

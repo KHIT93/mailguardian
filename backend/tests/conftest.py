@@ -1,6 +1,7 @@
 """Shared fixtures: a test client wired to a per-test SQLite database file."""
 
 import asyncio
+import fnmatch
 import os
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from pathlib import Path
@@ -16,11 +17,66 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 os.environ.setdefault("MG_SCHEDULER_ENABLED", "false")
 
 from mailguardian import models  # noqa: F401,E402  (registers all tables)
+from mailguardian.api.deps import get_redis_client  # noqa: E402
 from mailguardian.main import create_app  # noqa: E402
 from mailguardian.runtime import CoreContainer  # noqa: E402
 
 # Type alias: an async callable receiving a session, returning anything.
 SessionFn = Callable[[AsyncSession], Coroutine[Any, Any, Any]]
+
+
+class FakePipeline:
+    """Queued commands applied on execute, like a Redis transaction."""
+
+    def __init__(self, redis: "FakeRedis") -> None:
+        self._redis = redis
+        self._ops: list[tuple] = []
+
+    def delete(self, *names: str) -> "FakePipeline":
+        self._ops.append(("delete", names))
+        return self
+
+    def hset(self, name: str, mapping: dict[str, str]) -> "FakePipeline":
+        self._ops.append(("hset", name, mapping))
+        return self
+
+    async def execute(self) -> None:
+        for op in self._ops:
+            if op[0] == "delete":
+                for name in op[1]:
+                    self._redis.hashes.pop(name, None)
+            else:
+                self._redis.hashes.setdefault(op[1], {}).update(op[2])
+
+
+class FakeRedis:
+    """In-memory stand-in for redis.asyncio.Redis (hash commands only)."""
+
+    def __init__(self) -> None:
+        self.hashes: dict[str, dict[str, str]] = {}
+
+    async def aclose(self) -> None:
+        return None
+
+    def scan_iter(self, match: str) -> AsyncIterator[str]:
+        async def _gen() -> AsyncIterator[str]:
+            for key in list(self.hashes):
+                if fnmatch.fnmatch(key, match):
+                    yield key
+
+        return _gen()
+
+    def pipeline(self, transaction: bool = True) -> FakePipeline:
+        return FakePipeline(self)
+
+    async def hgetall(self, name: str) -> dict[str, str]:
+        return dict(self.hashes.get(name, {}))
+
+
+@pytest.fixture
+def fake_redis() -> FakeRedis:
+    """A fresh in-memory Redis for one test."""
+    return FakeRedis()
 
 
 async def _create_tables(db_url: str) -> None:
@@ -58,8 +114,12 @@ def db_url(tmp_path: Path) -> str:
 
 
 @pytest.fixture
-def client(db_url: str) -> Iterator[TestClient]:
-    """An application whose database is this test's SQLite file."""
+def client(db_url: str, fake_redis: FakeRedis) -> Iterator[TestClient]:
+    """An application whose database is this test's SQLite file.
+
+    The Redis dependency is the test's in-memory fake, so live policy
+    syncs in API tests are observable and never touch a real server.
+    """
     test_engine = create_async_engine(db_url)
     test_session_factory = async_sessionmaker(
         test_engine, class_=AsyncSession, expire_on_commit=False
@@ -69,8 +129,12 @@ def client(db_url: str) -> Iterator[TestClient]:
         async with test_session_factory() as session:
             yield session
 
+    async def override_redis() -> AsyncIterator[FakeRedis]:
+        yield fake_redis
+
     app = create_app()
     app.dependency_overrides[CoreContainer.db_session] = override_session
+    app.dependency_overrides[get_redis_client] = override_redis
 
     with TestClient(app) as test_client:
         yield test_client

@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -34,6 +35,18 @@ async def get_rspamd_client() -> AsyncIterator[RspamdClient]:
 
 
 RspamdClientDep = Annotated[RspamdClient, Depends(get_rspamd_client)]
+
+
+async def get_redis_client() -> AsyncIterator[Redis]:
+    """A Redis client for one request; closed afterwards."""
+    client = await CoreContainer.redis_client()
+    try:
+        yield client
+    finally:
+        await client.aclose()
+
+
+RedisClientDep = Annotated[Redis, Depends(get_redis_client)]
 
 
 async def get_current_user(

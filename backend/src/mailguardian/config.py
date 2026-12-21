@@ -55,6 +55,15 @@ class Settings(BaseSettings):
     rspamd_url: str = "http://localhost:11333"
     rspamd_password: str | None = None
 
+    # Redis: shared with Rspamd (Bayes, history) and the live policy maps
+    # the backend renders from the allow/block lists.
+    redis_url: str = "redis://localhost:6379/0"
+
+    # Live policy maps: every list mutation renders into Redis; a
+    # scheduler job re-renders periodically as a self-heal.
+    policy_sync_enabled: bool = True
+    policy_sync_interval_seconds: int = 300
+
     # Message storage: the milter writes every registered message as an
     # EML file (and always keeps quarantined copies).
     message_store_dir: str = "var/messages"

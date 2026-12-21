@@ -79,50 +79,41 @@ async def process_message(
     """One end-of-message decision; returns a purepythonmilter response.
 
     Separated from the protocol layer so the decision path is testable
-    without a socket. The Rspamd client is created lazily (allow- and
-    block-listed messages never call Rspamd) and closed after use.
+    without a socket. Rspamd is always consulted: it owns the Verdict,
+    including the live allow/block maps it enforces itself. The client
+    is created lazily and closed after use.
     """
     raw = assemble_raw(state)
 
-    async with session_factory() as session:
-        domain_id = await ingestion.find_domain_id(session, state.recipients)
-        policy = await ingestion.evaluate_policy(
-            session,
+    result: RspamdCheckResult | None = None
+    rspamd = rspamd_factory()
+    try:
+        result = await rspamd.check_v2(
+            raw,
             sender=state.sender,
+            recipients=state.recipients,
             client_ip=state.client_ip,
-            client_hostname=state.client_hostname,
-            domain_id=domain_id,
+            helo=state.helo,
+            queue_id=state.queue_id,
+        )
+    except RspamdError as exc:
+        logger.error("Deferring message, Rspamd unavailable: %s", exc)
+        return ppm.TempFailWithCode(
+            primary_code=(4, 5, 1), text="Mail filter temporarily unavailable"
+        )
+    finally:
+        await rspamd.aclose()
+    if result.transient:
+        logger.info(
+            "Deferring message %s: Rspamd action %s",
+            state.queue_id,
+            result.action,
+        )
+        return ppm.TempFailWithCode(
+            primary_code=(4, 5, 1), text="Greylisted, please retry"
         )
 
-        result: RspamdCheckResult | None = None
-        if not policy.allow_listed and not policy.block_listed:
-            rspamd = rspamd_factory()
-            try:
-                result = await rspamd.check_v2(
-                    raw,
-                    sender=state.sender,
-                    recipients=state.recipients,
-                    client_ip=state.client_ip,
-                    helo=state.helo,
-                    queue_id=state.queue_id,
-                )
-            except RspamdError as exc:
-                logger.error("Deferring message, Rspamd unavailable: %s", exc)
-                return ppm.TempFailWithCode(
-                    primary_code=(4, 5, 1), text="Mail filter temporarily unavailable"
-                )
-            finally:
-                await rspamd.aclose()
-            if result.transient:
-                logger.info(
-                    "Deferring message %s: Rspamd action %s",
-                    state.queue_id,
-                    result.action,
-                )
-                return ppm.TempFailWithCode(
-                    primary_code=(4, 5, 1), text="Greylisted, please retry"
-                )
-
+    async with session_factory() as session:
         message = await ingestion.register_message(
             session,
             settings=settings,
@@ -133,7 +124,6 @@ async def process_message(
             headers=state.headers,
             raw=raw,
             result=result,
-            policy=policy,
             queue_id=state.queue_id,
         )
 

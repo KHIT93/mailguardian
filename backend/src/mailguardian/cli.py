@@ -11,6 +11,7 @@ from that_depends import container_context
 from mailguardian.models import User
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_password
+from mailguardian.services import policy
 
 app = typer.Typer(help="MailGuardian management CLI", no_args_is_help=True)
 
@@ -71,6 +72,25 @@ def db_upgrade() -> None:
     config.set_main_option("script_location", str(backend_root / "alembic"))
     command.upgrade(config, "head")
     typer.echo("Database is up to date")
+
+
+@app.command("policy-sync")
+def policy_sync() -> None:
+    """Render the DB policy into the Redis maps Rspamd enforces."""
+
+    async def _run() -> None:
+        async with container_context(CoreContainer):
+            session = await CoreContainer.db_session()
+            redis = await CoreContainer.redis_client()
+            try:
+                summary = await policy.sync_policy(session, redis)
+            finally:
+                await redis.aclose()
+            typer.echo(
+                f"Synced {summary['fields']} entries across {summary['hashes']} maps"
+            )
+
+    asyncio.run(_run())
 
 
 def main() -> None:

@@ -1,14 +1,20 @@
-"""Allow/block list endpoints (GLOSSARY: Allow List / Block List)."""
+"""Allow/block list endpoints (GLOSSARY: Allow List / Block List).
+
+Every mutation re-renders the live policy maps: the entry is committed
+to the database first, then synced into the Redis hashes Rspamd's
+multimap rules enforce — applied live, no Postfix restarts.
+"""
 
 import uuid as uuidlib
 
 from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
 
-from mailguardian.api.deps import AdminUserDep, SessionDep
+from mailguardian.api.deps import AdminUserDep, RedisClientDep, SessionDep
 from mailguardian.audit import log_action
 from mailguardian.models import Domain, ListEntry
 from mailguardian.schemas.list_entry import ListEntryCreate, ListEntryRead
+from mailguardian.services import policy
 
 router = APIRouter(prefix="/list-entries", tags=["lists"])
 
@@ -42,7 +48,10 @@ async def list_entries(
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_list_entry(
-    payload: ListEntryCreate, admin: AdminUserDep, session: SessionDep
+    payload: ListEntryCreate,
+    admin: AdminUserDep,
+    session: SessionDep,
+    redis: RedisClientDep,
 ) -> ListEntryRead:
     """Register a sender, host or domain on the allow or block list."""
     domain_id: int | None = None
@@ -90,12 +99,17 @@ async def create_list_entry(
     )
     await session.commit()
     await session.refresh(entry)
+    # The DB row is the record of truth; render it into the live maps.
+    await policy.best_effort_sync(session, redis)
     return ListEntryRead.model_validate(entry)
 
 
 @router.delete("/{entry_uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_list_entry(
-    entry_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep
+    entry_uuid: uuidlib.UUID,
+    admin: AdminUserDep,
+    session: SessionDep,
+    redis: RedisClientDep,
 ) -> None:
     """Remove an allow/block entry."""
     entry = (
@@ -115,3 +129,4 @@ async def delete_list_entry(
     )
     await session.delete(entry)
     await session.commit()
+    await policy.best_effort_sync(session, redis)

@@ -110,7 +110,6 @@ def setup_env(
             headers=[("From", "spammer@example.net"), ("Subject", "Spammy offer")],
             raw=RAW_QUARANTINE,
             result=scan_result("quarantine"),
-            policy=ingestion.PolicyDecision(),
             queue_id="3F2A1B9C4D5E",
         )
         delivered = await ingestion.register_message(
@@ -123,7 +122,6 @@ def setup_env(
             headers=[("From", "friend@example.net"), ("Subject", "Quarterly report")],
             raw=RAW_DELIVERED,
             result=scan_result("no action"),
-            policy=ingestion.PolicyDecision(),
             queue_id=None,
         )
         return [str(quarantined.uuid), str(delivered.uuid)]

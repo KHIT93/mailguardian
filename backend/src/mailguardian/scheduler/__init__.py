@@ -31,6 +31,7 @@ from mailguardian.models import (
 from mailguardian.parsers.postfix import parse_postfix_line
 from mailguardian.parsers.rspamd import parse_rspamd_line
 from mailguardian.runtime import CoreContainer
+from mailguardian.services import policy
 from mailguardian.utils import utcnow
 
 logger = logging.getLogger(__name__)
@@ -87,6 +88,12 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
     """Create the built-in tasks when their configuration is present."""
     settings = get_settings()
     await ensure_task(session, "sessions.cleanup", interval_seconds=3600)
+    if settings.policy_sync_enabled:
+        await ensure_task(
+            session,
+            "policy.sync",
+            interval_seconds=settings.policy_sync_interval_seconds,
+        )
     if settings.postfix_log_path:
         await ensure_task(
             session,
@@ -163,6 +170,24 @@ async def sessions_cleanup(session: AsyncSession, _payload: dict[str, Any]) -> N
     ).all()
     for challenge in stale:
         await session.delete(challenge)
+
+
+@register("policy.sync")
+async def policy_sync(
+    session: AsyncSession, _payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Re-render the DB policy into the Redis hashes Rspamd enforces.
+
+    The self-heal behind the live maps: after a Redis flush or an
+    outage during a list mutation, the next run makes Redis match the
+    database again. The summary is persisted as the task payload.
+    """
+    redis = await CoreContainer.redis_client()
+    try:
+        summary = await policy.sync_policy(session, redis)
+    finally:
+        await redis.aclose()
+    return {"last_summary": summary}
 
 
 async def _read_new_lines(path: Path, offset: int) -> tuple[list[str], int]:

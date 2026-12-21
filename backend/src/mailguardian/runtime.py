@@ -9,6 +9,7 @@ and never construct engines or clients inline elsewhere.
 
 from collections.abc import AsyncIterator
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 from that_depends import BaseContainer, providers
@@ -49,6 +50,11 @@ def build_rspamd_client(settings: Settings) -> RspamdClient:
     )
 
 
+def build_redis_client(settings: Settings) -> Redis:
+    """A fresh Redis client (the store Rspamd also reads); caller closes."""
+    return Redis.from_url(settings.redis_url, decode_responses=True)
+
+
 class CoreContainer(BaseContainer):
     """Everything the application is wired from."""
 
@@ -58,3 +64,4 @@ class CoreContainer(BaseContainer):
     session_factory = providers.Singleton(build_session_factory, settings)
     db_session = providers.ContextResource(open_db_session, session_factory)
     rspamd_client = providers.Factory(build_rspamd_client, settings)
+    redis_client = providers.Factory(build_redis_client, settings)

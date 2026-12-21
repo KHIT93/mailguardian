@@ -60,16 +60,6 @@ class FakeRspamd:
         self.calls.append("aclose")
 
 
-class ExplodingRspamd:
-    """Stub client simulating Rspamd being down."""
-
-    async def check_v2(self, raw: bytes, **kwargs: Any) -> RspamdCheckResult:
-        raise AssertionError("Rspamd must not be called")
-
-    async def aclose(self) -> None:
-        pass
-
-
 def test_assemble_raw_reconstructs_message() -> None:
     raw = assemble_raw(state())
     assert b"From: spammer@example.net\r\n" in raw
@@ -140,15 +130,42 @@ def test_rspamd_unreachable_tempfails(db_url: str, tmp_path: Path) -> None:
     assert isinstance(response, ppm.TempFailWithCode)
 
 
-def test_allow_listed_skips_rspamd(db_url: str, tmp_path: Path, run_db: SessionFn) -> None:
+def test_allow_listed_message_still_consults_rspamd(
+    db_url: str, tmp_path: Path, run_db: SessionFn
+) -> None:
+    """Rspamd owns the Verdict, including the live allow/block maps.
+
+    A DB allow entry no longer short-circuits the scan: Rspamd is
+    always consulted, and its multimap symbol is what marks the
+    message allow-listed.
+    """
     from mailguardian.models import ListEntry
 
     async def seed(session: AsyncSession) -> None:
         session.add(ListEntry(kind="allow", entry_type="sender", value="spammer@example.net"))
 
     run_db(seed)
-    response = run_process(db_url, tmp_path, ExplodingRspamd(), state())
+
+    class AllowingRspamd:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        async def check_v2(self, raw: bytes, **kwargs: Any) -> RspamdCheckResult:
+            self.calls.append("check_v2")
+            return RspamdCheckResult(
+                action="no action",
+                score=-1.0,
+                required_score=15.0,
+                symbols={"MG_ALLOW_SENDER": RspamdSymbol(name="allow", score=0.0)},
+            )
+
+        async def aclose(self) -> None:
+            pass
+
+    rspamd = AllowingRspamd()
+    response = run_process(db_url, tmp_path, rspamd, state())
     assert isinstance(response, ppm.Accept)
+    assert rspamd.calls == ["check_v2"]
 
 
 def test_internal_error_tempfails(tmp_path: Path) -> None:

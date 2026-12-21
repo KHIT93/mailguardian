@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Allow/block lists are enforced by Rspamd itself (#228): the backend
+  renders DB entries into the Redis hashes the maintained
+  `local.d/multimap.conf` rules read (global + per-recipient-domain
+  dependent maps; block rules declared first so block beats allow).
+  Every list mutation re-renders the hashes atomically, a
+  `policy.sync` scheduler job self-heals after Redis outages, and
+  `mgctl policy-sync` forces a render — no Postfix or Rspamd restart
+  ever. The milter always consults Rspamd now; a message's
+  allow/block marks derive from the `MG_ALLOW_*`/`MG_BLOCK_*`
+  symbols in its scan report (the milter-side DB evaluation and its
+  `PolicyDecision` path are retired).
 - External identifiers are UUIDs (#249): every route, response schema
   and audit reference addresses records by uuid; integer primary keys
   are internal only. Migration 0004 backfills existing rows before

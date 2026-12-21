@@ -1,4 +1,4 @@
-"""Ingestion service tests: policy, registration, storage."""
+"""Ingestion service tests: registration, storage, list marks."""
 
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -7,7 +7,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from mailguardian.config import Settings
-from mailguardian.models import Domain, ListEntry, Message, MessageHeader
+from mailguardian.models import Domain, Message, MessageHeader
 from mailguardian.services import ingestion
 from mailguardian.services.rspamd import RspamdCheckResult, RspamdSymbol
 
@@ -38,49 +38,6 @@ def check_result(action: str = "quarantine") -> RspamdCheckResult:
     )
 
 
-def test_policy_allow_and_block(run_db: Callable[[SessionFn], Any]) -> None:
-    async def seed(session: AsyncSession) -> None:
-        session.add(ListEntry(kind="block", entry_type="sender", value="bad@example.net"))
-        session.add(ListEntry(kind="allow", entry_type="domain", value="friend.example"))
-
-    run_db(seed)
-
-    async def check_allowed(session: AsyncSession) -> tuple[bool, bool]:
-        allowed = await ingestion.evaluate_policy(
-            session, sender="someone@friend.example", client_ip=None, client_hostname=None, domain_id=None
-        )
-        blocked = await ingestion.evaluate_policy(
-            session, sender="bad@example.net", client_ip=None, client_hostname=None, domain_id=None
-        )
-        clean = await ingestion.evaluate_policy(
-            session, sender="unknown@example.org", client_ip=None, client_hostname=None, domain_id=None
-        )
-        return allowed.allow_listed, blocked.block_listed, clean == ingestion.PolicyDecision()
-
-    run_db(check_allowed)  # type: ignore[arg-type]
-
-
-def test_policy_block_beats_allow(run_db: Callable[[SessionFn], Any]) -> None:
-    async def seed(session: AsyncSession) -> None:
-        session.add(ListEntry(kind="allow", entry_type="domain", value="example.net"))
-        session.add(ListEntry(kind="block", entry_type="host", value="203.0.113.7"))
-
-    run_db(seed)
-
-    async def check(session: AsyncSession) -> ingestion.PolicyDecision:
-        return await ingestion.evaluate_policy(
-            session,
-            sender="someone@example.net",
-            client_ip="203.0.113.7",
-            client_hostname=None,
-            domain_id=None,
-        )
-
-    decision = run_db(check)
-    assert decision.block_listed is True
-    assert decision.allow_listed is False
-
-
 def test_register_message_full_flow(
     tmp_path: Any, run_db: Callable[[SessionFn], Any]
 ) -> None:
@@ -102,7 +59,6 @@ def test_register_message_full_flow(
             headers=HEADERS,
             raw=RAW,
             result=check_result(),
-            policy=ingestion.PolicyDecision(),
             queue_id="3F2A1B9C4D5E",
         )
         headers_rows = (
@@ -148,17 +104,36 @@ def test_register_message_full_flow(
     assert state["recipients"] == ["victim@example.org"]
 
 
-def test_policy_overrides_rspamd_verdict(
+def test_list_marks_follow_symbols_not_db_lookups(
     tmp_path: Any, run_db: Callable[[SessionFn], Any]
 ) -> None:
+    """Rspamd owns the Verdict; the marks come from its multimap symbols.
+
+    A DB allow entry alone does not bend the Verdict — Rspamd's own
+    maps enforce it, and the evidence rides back in the scan result.
+    """
     settings = Settings(_env_file=None, message_store_dir=str(tmp_path / "store"))
 
     async def seed(session: AsyncSession) -> None:
+        from mailguardian.models import ListEntry
+
         session.add(ListEntry(kind="allow", entry_type="sender", value="friend@example.net"))
 
     run_db(seed)
 
     async def register(session: AsyncSession) -> dict[str, Any]:
+        # Rspamd enforced the allow list: forced accept, symbol inserted.
+        listed = RspamdCheckResult(
+            action="no action",
+            score=-1.2,
+            required_score=15.0,
+            symbols={
+                "MG_ALLOW_SENDER": RspamdSymbol(
+                    name="MailGuardian allow list", score=0.0
+                ),
+                "BAYES_HAM": RspamdSymbol(name="Bayes ham", score=-1.2),
+            },
+        )
         message = await ingestion.register_message(
             session,
             settings=settings,
@@ -168,19 +143,13 @@ def test_policy_overrides_rspamd_verdict(
             client_hostname=None,
             headers=HEADERS,
             raw=RAW,
-            result=check_result("reject"),  # would reject without the allow list
-            policy=await ingestion.evaluate_policy(
-                session,
-                sender="friend@example.net",
-                client_ip=None,
-                client_hostname=None,
-                domain_id=None,
-            ),
+            result=listed,
             queue_id=None,
         )
         return {
             "verdict": message.verdict,
             "allow_listed": message.allow_listed,
+            "block_listed": message.block_listed,
             "scanned": message.scanned,
             "stored": message.stored_path,
         }
@@ -188,5 +157,46 @@ def test_policy_overrides_rspamd_verdict(
     state = run_db(register)
     assert state["verdict"] == "deliver"
     assert state["allow_listed"] is True
+    assert state["block_listed"] is False
     assert state["scanned"] is True
     assert state["stored"] is not None  # store_messages defaults to True
+
+
+def test_blocked_symbol_marks_and_verdict_stand(
+    tmp_path: Any, run_db: Callable[[SessionFn], Any]
+) -> None:
+    settings = Settings(_env_file=None, message_store_dir=str(tmp_path / "store"))
+
+    async def register(session: AsyncSession) -> dict[str, Any]:
+        blocked = RspamdCheckResult(
+            action="reject",
+            score=0.0,
+            required_score=15.0,
+            symbols={
+                "MG_BLOCK_SENDER": RspamdSymbol(
+                    name="MailGuardian block list", score=0.0
+                ),
+            },
+        )
+        message = await ingestion.register_message(
+            session,
+            settings=settings,
+            sender="bad@example.net",
+            recipients=["victim@example.org"],
+            client_ip=None,
+            client_hostname=None,
+            headers=HEADERS,
+            raw=RAW,
+            result=blocked,
+            queue_id=None,
+        )
+        return {
+            "verdict": message.verdict,
+            "allow_listed": message.allow_listed,
+            "block_listed": message.block_listed,
+        }
+
+    state = run_db(register)
+    assert state["verdict"] == "reject"
+    assert state["block_listed"] is True
+    assert state["allow_listed"] is False

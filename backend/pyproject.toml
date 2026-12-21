@@ -18,6 +18,7 @@ dependencies = [
     "purepythonmilter>=0.0.1",
     "pydantic-settings>=2.16.4",
     "pyotp>=2.12.5",
+    "redis>=8.2.1",
     "sqlmodel>=0.0.51",
     "that-depends[fastapi]>=4.4.0",
     "typer>=0.29.5",

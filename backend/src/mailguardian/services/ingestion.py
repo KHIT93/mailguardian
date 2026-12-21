@@ -1,11 +1,13 @@
 """Message ingestion: envelope + raw message + Rspamd result → database.
 
 Everything the console shows originates here: the registered Message
-row with its child records, and the stored EML file.
+row with its child records, and the stored EML file. Rspamd owns the
+Verdict; the allow/block marks on a message come from the ``MG_ALLOW_*``
+/ ``MG_BLOCK_*`` symbols its multimap rules insert (GLOSSARY: Verdict,
+Allow/Block List).
 """
 
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 
 from sqlmodel import select
@@ -14,12 +16,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from mailguardian.config import Settings
 from mailguardian.models import (
     Domain,
-    ListEntry,
     Message,
     MessageHeader,
     MessageRblReport,
     MessageScanReport,
 )
+from mailguardian.services import policy
 from mailguardian.services.rspamd import RspamdCheckResult
 from mailguardian.utils import utcnow
 
@@ -41,52 +43,6 @@ def strip_angle_brackets(address: str | None) -> str | None:
     if address.startswith("<") and address.endswith(">"):
         address = address[1:-1]
     return address or None
-
-
-@dataclass
-class PolicyDecision:
-    """The allow/block list outcome for one message (GLOSSARY lists)."""
-
-    allow_listed: bool = False
-    block_listed: bool = False
-
-
-async def evaluate_policy(
-    session: AsyncSession,
-    *,
-    sender: str | None,
-    client_ip: str | None,
-    client_hostname: str | None,
-    domain_id: int | None,
-) -> PolicyDecision:
-    """Check the allow/block lists; block beats allow."""
-    candidates: list[tuple[str, str]] = []
-    sender = strip_angle_brackets(sender)
-    if sender:
-        candidates.append(("sender", sender.lower()))
-    sender_domain = address_domain(sender)
-    if sender_domain:
-        candidates.append(("domain", sender_domain))
-    for host_value in (client_ip, client_hostname):
-        if host_value:
-            candidates.append(("host", host_value.lower()))
-
-    allow_listed = False
-    for entry_type, value in candidates:
-        query = (
-            select(ListEntry)
-            .where(ListEntry.entry_type == entry_type)
-            .where(ListEntry.value == value)
-            .where(
-                (ListEntry.domain_id.is_(None)) | (ListEntry.domain_id == domain_id)
-            )
-        )
-        entries = (await session.exec(query)).all()
-        if any(entry.kind == "block" for entry in entries):
-            return PolicyDecision(allow_listed=False, block_listed=True)
-        if any(entry.kind == "allow" for entry in entries):
-            allow_listed = True
-    return PolicyDecision(allow_listed=allow_listed, block_listed=False)
 
 
 async def find_domain_id(
@@ -132,24 +88,20 @@ async def register_message(
     headers: list[tuple[str, str]],
     raw: bytes,
     result: RspamdCheckResult | None,
-    policy: PolicyDecision,
     queue_id: str | None,
     node_id: int | None = None,
 ) -> Message:
     """Persist one registered message with all child records.
 
-    Enforces list policy over the Rspamd verdict (GLOSSARY: Verdict):
-    a block-listed sender is rejected, an allow-listed one delivered.
+    Rspamd owns the Verdict (GLOSSARY): its action — already shaped by
+    the live allow/block maps — is recorded as-is. The allow/block marks
+    come from the multimap symbols in the scan result.
     """
     sender = strip_angle_brackets(sender)
     recipients = [strip_angle_brackets(r) or "" for r in recipients]
 
-    if policy.block_listed:
-        verdict = "reject"
-    elif policy.allow_listed:
-        verdict = "deliver"
-    else:
-        verdict = result.verdict if result else "deliver"
+    verdict = result.verdict if result else "deliver"
+    allow_listed, block_listed = policy.flags_from_result(result)
 
     subject = next(
         (value for name, value in headers if name.lower() == "subject"), None
@@ -169,8 +121,8 @@ async def register_message(
         verdict=verdict,
         score=result.score if result else None,
         scanned=result is not None,
-        allow_listed=policy.allow_listed,
-        block_listed=policy.block_listed,
+        allow_listed=allow_listed,
+        block_listed=block_listed,
         postfix_queue_id=queue_id,
     )
     session.add(message)
