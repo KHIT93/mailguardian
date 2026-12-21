@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The reporting system MailGuardian is owed (#236): a Reports page with
+  a 7/30/90-day window over the Phase 0 statistics endpoints —
+  volumes over time (daily bars stacked by Verdict), Verdict
+  breakdown, per-domain views with drill-through into the filtered
+  message list — plus the new `GET /api/v1/stats/symbols`
+  verdict-reason breakdown (top symbols by matches and score
+  contribution, filterable per domain).
 - The admin Dashboard is live (#232): `GET /api/v1/dashboard/system`
   probes the mail core — backend version, Rspamd (controller ping +
   version), Postfix (systemd status + `postconf` version), Redis

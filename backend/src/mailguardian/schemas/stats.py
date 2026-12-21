@@ -52,3 +52,11 @@ class DomainStats(BaseModel):
     domain_name: str
     total: int
     quarantined: int
+
+
+class SymbolStats(BaseModel):
+    """Which symbols drove Verdicts over a window (verdict reasons)."""
+
+    symbol: str
+    count: int
+    total_score: float

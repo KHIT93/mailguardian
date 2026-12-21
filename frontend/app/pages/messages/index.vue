@@ -6,12 +6,14 @@ useHead({ title: 'Messages — MailGuardian' })
 const route = useRoute()
 const verdict = ref<string>((route.query.verdict as string) || '')
 const search = ref<string>((route.query.search as string) || '')
+const domainUuid = ref<string>((route.query.domain_uuid as string) || '')
 const offset = ref(0)
 const limit = 25
 
 const query = computed(() => ({
   ...(verdict.value ? { verdict: verdict.value } : {}),
   ...(search.value ? { search: search.value } : {}),
+  ...(domainUuid.value ? { domain_uuid: domainUuid.value } : {}),
   limit,
   offset: offset.value,
 }))
@@ -43,6 +45,12 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
   <div class="space-y-4">
     <div class="flex flex-wrap items-center gap-3">
       <h1 class="text-xl font-bold flex-1">Messages</h1>
+      <UBadge v-if="domainUuid" color="primary" variant="subtle">
+        filtered domain
+        <NuxtLink to="/messages" class="ml-1">
+          <UIcon name="i-lucide-x" class="size-3.5 inline" />
+        </NuxtLink>
+      </UBadge>
       <USelect
         v-model="verdict"
         :items="[

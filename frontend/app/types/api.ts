@@ -214,4 +214,22 @@ export interface StatsSummary {
   nodes_total: number
 }
 
+export interface VerdictBreakdown {
+  verdict: string | null
+  count: number
+}
+
+export interface DomainStats {
+  domain_uuid: string
+  domain_name: string
+  total: number
+  quarantined: number
+}
+
+export interface SymbolStats {
+  symbol: string
+  count: number
+  total_score: number
+}
+
 export type { UserRead }

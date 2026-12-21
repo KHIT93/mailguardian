@@ -1,5 +1,6 @@
 """Statistics endpoint tests."""
 
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
@@ -142,3 +143,86 @@ def test_non_admin_forbidden(client: TestClient) -> None:
     user_token = login(client, "alice@example.org").json()["token"]
 
     assert client.get(f"{API}/summary", headers=auth_headers(user_token)).status_code == 403
+
+
+def seed_scan_reports(run_db: SessionFn) -> dict[str, Any]:
+    """Three messages with symbol results; BAYES_SPAM hits twice."""
+
+    async def seed(session: AsyncSession) -> dict[str, Any]:
+        from mailguardian.models import MessageScanReport
+
+        first = Message(verdict="quarantine")
+        second = Message(verdict="quarantine")
+        third = Message(verdict="deliver")
+        session.add(first)
+        session.add(second)
+        session.add(third)
+        await session.flush()
+        session.add(
+            MessageScanReport(message_id=first.id, symbol="BAYES_SPAM", score=3.5)
+        )
+        session.add(
+            MessageScanReport(message_id=first.id, symbol="RBL_SPAMHAUS", score=2.0)
+        )
+        session.add(
+            MessageScanReport(message_id=second.id, symbol="BAYES_SPAM", score=4.0)
+        )
+        return {"first": str(first.uuid)}
+
+    return run_db(seed)
+
+
+def test_symbol_breakdown_counts_and_scores(client: TestClient, run_db: SessionFn) -> None:
+    token = bootstrap(client)["token"]
+    seed_scan_reports(run_db)
+
+    breakdown = client.get(
+        f"{API}/symbols?days=7", headers=auth_headers(token)
+    ).json()
+    # most-matched symbol first, then alphabetical for ties
+    assert breakdown[0] == {"symbol": "BAYES_SPAM", "count": 2, "total_score": 7.5}
+    assert breakdown[1] == {"symbol": "RBL_SPAMHAUS", "count": 1, "total_score": 2.0}
+
+    limited = client.get(
+        f"{API}/symbols?limit=1", headers=auth_headers(token)
+    ).json()
+    assert len(limited) == 1
+
+
+def test_symbol_breakdown_filters_by_domain(client: TestClient, run_db: SessionFn) -> None:
+    token = bootstrap(client)["token"]
+    headers = auth_headers(token)
+
+    async def seed(session: AsyncSession) -> dict[str, Any]:
+        from mailguardian.models import MessageScanReport
+
+        domain = Domain(name="example.org")
+        session.add(domain)
+        await session.flush()
+        inside = Message(domain_id=domain.id, verdict="quarantine")
+        outside = Message(verdict="quarantine")
+        session.add(inside)
+        session.add(outside)
+        await session.flush()
+        session.add(
+            MessageScanReport(message_id=inside.id, symbol="BAYES_SPAM", score=3.0)
+        )
+        session.add(
+            MessageScanReport(message_id=outside.id, symbol="RBL_SPAMHAUS", score=9.0)
+        )
+        return {"domain_uuid": str(domain.uuid)}
+
+    seeded = run_db(seed)
+
+    breakdown = client.get(
+        f"{API}/symbols?domain_uuid={seeded['domain_uuid']}",
+        headers=headers,
+    ).json()
+    assert breakdown == [
+        {"symbol": "BAYES_SPAM", "count": 1, "total_score": 3.0}
+    ]
+
+    missing = client.get(
+        f"{API}/symbols?domain_uuid={uuid.uuid4()}", headers=headers
+    )
+    assert missing.status_code == 404

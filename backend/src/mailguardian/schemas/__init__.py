@@ -49,6 +49,7 @@ from mailguardian.schemas.stats import (
     DomainStats,
     HourPoint,
     StatsSummary,
+    SymbolStats,
     VerdictBreakdown,
     VolumePoint,
 )
@@ -109,6 +110,7 @@ __all__ = [
     "ServiceStatus",
     "StatsSummary",
     "SymbolGroup",
+    "SymbolStats",
     "SymbolRule",
     "SystemStatus",
     "TokenResponse",

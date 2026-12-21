@@ -26,7 +26,7 @@ if (token.value) {
           <UIcon name="i-lucide-mail-check" class="size-5 text-primary" />
           MailGuardian
         </NuxtLink>
-        <nav class="flex items-center gap-1">
+        <nav class="flex flex-wrap items-center gap-1">
           <UButton
             to="/dashboard"
             variant="ghost"
@@ -45,6 +45,14 @@ if (token.value) {
             icon="i-lucide-shield-alert"
           >
             Quarantine
+          </UButton>
+          <UButton
+            to="/reports"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-bar-chart-3"
+          >
+            Reports
           </UButton>
           <UButton
             to="/policies"

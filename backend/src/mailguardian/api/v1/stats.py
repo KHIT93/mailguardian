@@ -1,17 +1,25 @@
 """Statistics endpoints for the Dashboard (GLOSSARY: Dashboard, Verdict)."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import and_, case, func
 from sqlmodel import select
 
 from mailguardian.api.deps import AdminUserDep, SessionDep
-from mailguardian.models import Domain, Message, Node, User
+from mailguardian.models import (
+    Domain,
+    Message,
+    MessageScanReport,
+    Node,
+    User,
+)
 from mailguardian.schemas.stats import (
     DomainStats,
     HourPoint,
     StatsSummary,
+    SymbolStats,
     VerdictBreakdown,
     VolumePoint,
 )
@@ -175,4 +183,48 @@ async def by_domain(
             quarantined=int(quarantined or 0),
         )
         for domain_uuid, domain_name, total, quarantined in rows.all()
+    ]
+
+
+@router.get("/symbols")
+async def symbol_breakdown(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    days: int = Query(default=7, ge=1, le=90),
+    domain_uuid: UUID | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> list[SymbolStats]:
+    """Which symbols drove the Verdicts over the window.
+
+    The verdict-reason breakdown (ROADMAP Phase 2): the symbols that
+    matched most often and contributed the most score.
+    """
+    cutoff = utcnow() - timedelta(days=days)
+    query = (
+        select(
+            MessageScanReport.symbol,
+            func.count(),
+            func.sum(MessageScanReport.score),
+        )
+        .join(Message, Message.id == MessageScanReport.message_id)
+        .where(Message.created_at >= cutoff)
+    )
+    if domain_uuid is not None:
+        domain = (
+            await session.exec(select(Domain).where(Domain.uuid == domain_uuid))
+        ).first()
+        if domain is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Domain not found"
+            )
+        query = query.where(Message.domain_id == domain.id)
+    query = (
+        query.group_by(MessageScanReport.symbol)
+        .order_by(func.count().desc(), MessageScanReport.symbol)  # type: ignore[attr-defined]
+        .limit(limit)
+    )
+    rows = await session.exec(query)
+    return [
+        SymbolStats(symbol=symbol, count=int(count), total_score=float(total or 0.0))
+        for symbol, count, total in rows.all()
     ]
