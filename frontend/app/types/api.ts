@@ -69,4 +69,52 @@ export interface MessagePreview {
   html: string | null
 }
 
+export interface DomainRead {
+  uuid: string
+  name: string
+  outbound_enabled: boolean
+  allowed_outbound_ips: string[]
+  created_at: string
+  updated_at: string
+}
+
+export interface DomainPolicyRead {
+  domain_uuid: string
+  domain_name: string
+  reject_score: number | null
+  add_header_score: number | null
+  quarantine_score: number | null
+  greylist_score: number | null
+  symbol_scores: Record<string, number>
+  updated_at: string
+}
+
+export interface DomainPolicyUpsert {
+  reject_score: number | null
+  add_header_score: number | null
+  quarantine_score: number | null
+  greylist_score: number | null
+  symbol_scores: Record<string, number>
+}
+
+export interface SymbolRule {
+  symbol: string
+  weight: number
+  description: string | null
+}
+
+export interface SymbolGroup {
+  group: string
+  rules: SymbolRule[]
+}
+
+export interface MetricThreshold {
+  action: string
+  value: number
+}
+
+export interface MetricRead {
+  actions: MetricThreshold[]
+}
+
 export type { UserRead }

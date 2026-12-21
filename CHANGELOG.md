@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Rule & symbol management (#231): Rspamd's symbol table and the
+  metric's action thresholds are read live from the controller
+  (`GET /api/v1/symbols`, `GET /api/v1/symbols/thresholds`); per-domain
+  tuning lives in a new `domain_policies` table (GLOSSARY: Domain
+  Policy) exposed as `/api/v1/domain-policies` and rendered into
+  `mg:setting:domain:<domain>` Redis settings blobs that the maintained
+  `rspamd.conf.override` `settings_redis` handler reads per message —
+  live, no restarts. The console gains Symbols and Domain policies
+  pages. New setting `MG_RSPAMD_CONTROLLER_URL` (the controller worker,
+  default `http://localhost:11334`); the Rspamd client grew controller
+  methods (`symbols`, `action_thresholds`).
 - Allow/block lists are enforced by Rspamd itself (#228): the backend
   renders DB entries into the Redis hashes the maintained
   `local.d/multimap.conf` rules read (global + per-recipient-domain
@@ -19,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   allow/block marks derive from the `MG_ALLOW_*`/`MG_BLOCK_*`
   symbols in its scan report (the milter-side DB evaluation and its
   `PolicyDecision` path are retired).
+- The phase-1.5 uuid backfill migration is dialect-neutral, so the
+  documented scratch-SQLite autogenerate workflow works again
+  (PostgreSQL keeps the single-statement `gen_random_uuid()` backfill).
 - External identifiers are UUIDs (#249): every route, response schema
   and audit reference addresses records by uuid; integer primary keys
   are internal only. Migration 0004 backfills existing rows before

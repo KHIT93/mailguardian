@@ -30,6 +30,22 @@ if (token.value) {
           <UButton to="/messages" variant="ghost" color="neutral" icon="i-lucide-inbox">
             Messages
           </UButton>
+          <UButton
+            to="/policies"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-sliders-horizontal"
+          >
+            Policies
+          </UButton>
+          <UButton
+            to="/symbols"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-list"
+          >
+            Symbols
+          </UButton>
           <template v-if="token">
             <span class="text-muted text-sm hidden sm:inline mx-2">{{ user?.email }}</span>
             <UButton
