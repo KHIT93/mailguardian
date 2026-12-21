@@ -63,6 +63,8 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
       />
     </div>
 
+    <LearnFeedback />
+
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
       <div v-if="pending" class="p-8 text-center text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
@@ -97,6 +99,14 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
               :icon="m.allow_listed ? 'i-lucide-check' : (m.block_listed ? 'i-lucide-ban' : undefined)"
             >
               {{ m.verdict || 'pending' }}
+            </UBadge>
+            <UBadge
+              v-if="m.learned"
+              :color="m.learned === 'spam' ? 'error' : 'success'"
+              variant="subtle"
+              class="ml-1"
+            >
+              learned {{ m.learned }}
             </UBadge>
           </div>
           <div class="col-span-1 text-sm text-right text-muted">

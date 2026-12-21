@@ -54,6 +54,26 @@ class RspamdActionThreshold(BaseModel):
     value: float = 0.0
 
 
+class RspamdStatfile(BaseModel):
+    """One Bayes statfile as the controller's ``/stat`` reports it."""
+
+    symbol: str = ""
+    revision: int = 0
+    used: int = 0
+    total: int = 0
+    users: int = 0
+
+
+class RspamdStat(BaseModel):
+    """Parsed controller ``/stat``: the classifier feedback at a glance."""
+
+    version: str | None = None
+    scanned: int = 0
+    learned: int = 0
+    actions: dict[str, int] = {}
+    statfiles: list[RspamdStatfile] = []
+
+
 class RspamdCheckResult(BaseModel):
     """Parsed ``/checkV2`` response."""
 
@@ -137,6 +157,26 @@ class RspamdClient:
             RspamdActionThreshold(action=item.get("action", ""), value=float(item.get("value", 0.0)))
             for item in data
         ]
+
+    async def stat(self) -> RspamdStat:
+        """Statistics incl. the Bayes feedback (controller ``/stat``)."""
+        data = await self._get_json("/stat")
+        return RspamdStat(
+            version=data.get("version"),
+            scanned=int(data.get("scanned", 0)),
+            learned=int(data.get("learned", 0)),
+            actions={str(k): int(v) for k, v in data.get("actions", {}).items()},
+            statfiles=[
+                RspamdStatfile(
+                    symbol=statfile.get("symbol", ""),
+                    revision=int(statfile.get("revision", 0)),
+                    used=int(statfile.get("used", 0)),
+                    total=int(statfile.get("total", 0)),
+                    users=int(statfile.get("users", 0)),
+                )
+                for statfile in data.get("statfiles", [])
+            ],
+        )
 
     @staticmethod
     def _envelope_headers(

@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The Bayes learn loop is closed and visible (#230): mark spam/ham now
+  call the Rspamd **controller** worker's `/learnspam`/`/learnham`
+  (they were mistakenly posted to the normal worker, which does not
+  serve them), and a new `GET /api/v1/learn/stats` reports the
+  feedback — learned totals and per-class statfile revisions from the
+  controller's `/stat`, 502 with a clear message when Rspamd is
+  unreachable. The console shows a Learning feedback strip on the
+  messages page and learned marks on message rows.
 - Rule & symbol management (#231): Rspamd's symbol table and the
   metric's action thresholds are read live from the controller
   (`GET /api/v1/symbols`, `GET /api/v1/symbols/thresholds`); per-domain

@@ -11,7 +11,12 @@ from lxml_html_clean import Cleaner
 from sqlalchemy import func, or_
 from sqlmodel import select
 
-from mailguardian.api.deps import AdminUserDep, RspamdClientDep, SessionDep
+from mailguardian.api.deps import (
+    AdminUserDep,
+    RspamdClientDep,
+    RspamdControllerDep,
+    SessionDep,
+)
 from mailguardian.audit import log_action
 from mailguardian.config import get_settings
 from mailguardian.models import (
@@ -249,9 +254,13 @@ async def mark_spam(
     message_uuid: uuidlib.UUID,
     admin: AdminUserDep,
     session: SessionDep,
-    rspamd: RspamdClientDep,
+    rspamd: RspamdControllerDep,
 ) -> MessageRead:
-    """Mark a False Negative as spam (GLOSSARY: Learn)."""
+    """Mark a False Negative as spam (GLOSSARY: Learn).
+
+    The learn endpoints are controller commands, so the call goes to
+    the controller worker.
+    """
     message = await _get_message_or_404(session, message_uuid)
     return await _learn_as(
         message,
@@ -267,7 +276,7 @@ async def mark_ham(
     message_uuid: uuidlib.UUID,
     admin: AdminUserDep,
     session: SessionDep,
-    rspamd: RspamdClientDep,
+    rspamd: RspamdControllerDep,
 ) -> MessageRead:
     """Mark a False Positive as ham (GLOSSARY: Learn)."""
     message = await _get_message_or_404(session, message_uuid)

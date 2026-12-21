@@ -117,4 +117,12 @@ export interface MetricRead {
   actions: MetricThreshold[]
 }
 
+export interface LearnStatsRead {
+  rspamd_version: string | null
+  learned_total: number
+  scanned_total: number
+  spam_revision: number | null
+  ham_revision: number | null
+}
+
 export type { UserRead }

@@ -10,7 +10,10 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 import mailguardian.api.v1.messages as messages_module
-from mailguardian.api.deps import get_rspamd_client
+from mailguardian.api.deps import (
+    get_rspamd_client,
+    get_rspamd_controller_client,
+)
 from mailguardian.config import Settings
 from mailguardian.models import Message, MessageTransportEntry
 from mailguardian.services import ingestion
@@ -97,7 +100,10 @@ def setup_env(
     bootstrap(client)
     token = login(client).json()["token"]
     fake = FakeRspamd()
+    # mark spam/ham are controller commands; release re-scans via the
+    # normal worker — both are overridden with the same fake.
     client.app.dependency_overrides[get_rspamd_client] = lambda: fake
+    client.app.dependency_overrides[get_rspamd_controller_client] = lambda: fake
 
     async def seed(session: AsyncSession) -> list[int]:
         quarantined = await ingestion.register_message(

@@ -8,6 +8,7 @@ from mailguardian.api.v1 import (
     domain_policies,
     domains,
     health,
+    learn,
     list_entries,
     messages,
     nodes,
@@ -23,6 +24,7 @@ api_router.include_router(auth.router)
 api_router.include_router(domain_policies.router)
 api_router.include_router(domains.router)
 api_router.include_router(health.router)
+api_router.include_router(learn.router)
 api_router.include_router(list_entries.router)
 api_router.include_router(messages.router)
 api_router.include_router(nodes.router)
