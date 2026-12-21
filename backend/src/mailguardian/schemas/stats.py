@@ -31,6 +31,13 @@ class VolumePoint(BaseModel):
     other: int
 
 
+class HourPoint(BaseModel):
+    """One hour of processed-mail volume (Dashboard realtime view)."""
+
+    hour: str  # ISO hour (UTC)
+    total: int
+
+
 class VerdictBreakdown(BaseModel):
     """How many messages received a given Verdict."""
 

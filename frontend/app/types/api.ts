@@ -150,4 +150,68 @@ export interface TransportPage {
   offset: number
 }
 
+export interface ServiceStatus {
+  name: string
+  up: boolean | null
+  version: string | null
+  detail: string | null
+}
+
+export interface SystemStatus {
+  services: ServiceStatus[]
+  load: Record<string, number>
+}
+
+export interface QueueRecipient {
+  address: string
+  delay_reason: string | null
+}
+
+export interface QueueEntry {
+  queue_id: string
+  queue_name: string
+  arrival_time: string
+  message_size: number
+  sender: string
+  recipients: QueueRecipient[]
+}
+
+export interface QueuePage {
+  items: QueueEntry[]
+  available: boolean
+}
+
+export interface QueueActionResult {
+  queue_id: string
+  action: string
+  output: string | null
+}
+
+export interface HourPoint {
+  hour: string
+  total: number
+}
+
+export interface VolumePoint {
+  date: string
+  total: number
+  deliver: number
+  quarantine: number
+  reject: number
+  add_header: number
+  other: number
+}
+
+export interface StatsSummary {
+  messages_total: number
+  messages_today: number
+  quarantined_total: number
+  quarantined_today: number
+  allow_listed_total: number
+  block_listed_total: number
+  users_total: number
+  domains_total: number
+  nodes_total: number
+}
+
 export type { UserRead }

@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The admin Dashboard is live (#232): `GET /api/v1/dashboard/system`
+  probes the mail core — backend version, Rspamd (controller ping +
+  version), Postfix (systemd status + `postconf` version), Redis
+  (ping + version) and ClamAV (best-effort) — beside the system load
+  averages; `GET /api/v1/dashboard/queue` views the Postfix mail queue
+  (`postqueue -j`) and `POST /api/v1/dashboard/queue/{id}/{delete|
+  hold|release|requeue}` manages it through `postsuper`, audit-logged
+  per action. `GET /api/v1/stats/hourly` adds per-hour processing
+  counts. All host commands run exec'd (never a shell) behind the
+  `services/system` seam with configurable paths
+  (`MG_POSTQUEUE_PATH` etc.); the console gains a Dashboard page with
+  service cards, load, hourly/daily bar charts and the queue with
+  per-entry actions behind a delete confirmation.
 - The entire Transport Log is browsable (#233): per-message relay
   attempts were already on the detail view; the admin-only
   `GET /api/v1/transport-log` now pages through the full processing

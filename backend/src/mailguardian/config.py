@@ -88,6 +88,14 @@ class Settings(BaseSettings):
     postfix_log_path: str | None = None
     rspamd_log_path: str | None = None
 
+    # System probes (Dashboard): host-side command paths. The defaults
+    # match Debian/Ubuntu/AlmaLinux bare-metal installs.
+    systemctl_path: str = "systemctl"
+    postconf_path: str = "/usr/sbin/postconf"
+    postqueue_path: str = "/usr/sbin/postqueue"
+    postsuper_path: str = "/usr/sbin/postsuper"
+    clamscan_path: str = "clamscan"
+
     # Scheduler
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30

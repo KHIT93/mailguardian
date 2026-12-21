@@ -124,6 +124,14 @@ class RspamdClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    async def ping(self) -> bool:
+        """Whether the worker answers ``/ping`` with a pong."""
+        try:
+            response = await self._client.get("/ping")
+        except httpx.HTTPError:
+            return False
+        return response.status_code == 200 and "pong" in response.text.lower()
+
     async def _get_json(self, path: str) -> Any:
         """GET a JSON document; network and protocol failures raise."""
         try:

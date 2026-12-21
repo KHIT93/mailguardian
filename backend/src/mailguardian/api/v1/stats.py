@@ -1,6 +1,6 @@
 """Statistics endpoints for the Dashboard (GLOSSARY: Dashboard, Verdict)."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Query
 from sqlalchemy import and_, case, func
@@ -10,6 +10,7 @@ from mailguardian.api.deps import AdminUserDep, SessionDep
 from mailguardian.models import Domain, Message, Node, User
 from mailguardian.schemas.stats import (
     DomainStats,
+    HourPoint,
     StatsSummary,
     VerdictBreakdown,
     VolumePoint,
@@ -19,6 +20,17 @@ from mailguardian.utils import utcnow
 router = APIRouter(prefix="/stats", tags=["stats"])
 
 VERDICT_BUCKETS = ("deliver", "quarantine", "reject", "add_header")
+
+
+def _hour_key(value: datetime) -> str:
+    """The UTC hour bucket key for one timestamp.
+
+    PostgreSQL returns tz-aware datetimes, SQLite naive ones; both are
+    normalized to naive UTC so bucket keys match across dialects.
+    """
+    if value.tzinfo is not None:
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value.replace(minute=0, second=0, microsecond=0).isoformat()
 
 
 def _today_cutoff() -> datetime:
@@ -85,6 +97,34 @@ async def volumes(
         date = (now - timedelta(days=offset)).date().isoformat()
         bucket = buckets.get(date, _empty_bucket())
         points.append(VolumePoint(date=date, **bucket))
+    return points
+
+
+@router.get("/hourly")
+async def hourly(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    hours: int = Query(default=24, ge=1, le=168),
+) -> list[HourPoint]:
+    """Messages processed per hour over the last N hours.
+
+    Bucketing happens in Python for the same dialect-neutrality the
+    daily volumes endpoint has.
+    """
+    cutoff = utcnow() - timedelta(hours=hours)
+    rows = await session.exec(
+        select(Message.received_at).where(Message.received_at >= cutoff)
+    )
+    buckets: dict[str, int] = {}
+    for received_at in rows.all():
+        key = _hour_key(received_at)
+        buckets[key] = buckets.get(key, 0) + 1
+
+    now = utcnow()
+    points = []
+    for offset in range(hours - 1, -1, -1):
+        hour = _hour_key(now - timedelta(hours=offset))
+        points.append(HourPoint(hour=hour, total=buckets.get(hour, 0)))
     return points
 
 

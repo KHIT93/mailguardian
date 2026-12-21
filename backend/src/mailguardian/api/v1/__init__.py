@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from mailguardian.api.v1 import (
     audit_log,
     auth,
+    dashboard,
     domain_policies,
     domains,
     health,
@@ -22,6 +23,7 @@ from mailguardian.api.v1 import (
 api_router = APIRouter()
 api_router.include_router(audit_log.router)
 api_router.include_router(auth.router)
+api_router.include_router(dashboard.router)
 api_router.include_router(domain_policies.router)
 api_router.include_router(domains.router)
 api_router.include_router(health.router)

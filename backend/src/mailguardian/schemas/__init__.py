@@ -16,6 +16,14 @@ from mailguardian.schemas.auth import (
     UpdateProfileRequest,
     UserDomainRead,
 )
+from mailguardian.schemas.dashboard import (
+    QueueActionResult,
+    QueueEntry,
+    QueuePage,
+    QueueRecipient,
+    ServiceStatus,
+    SystemStatus,
+)
 from mailguardian.schemas.domain import (
     DomainCreate,
     DomainMemberCreate,
@@ -39,6 +47,7 @@ from mailguardian.schemas.message import (
 from mailguardian.schemas.node import NodeCreate, NodeRead
 from mailguardian.schemas.stats import (
     DomainStats,
+    HourPoint,
     StatsSummary,
     VerdictBreakdown,
     VolumePoint,
@@ -68,6 +77,7 @@ __all__ = [
     "DomainStats",
     "DomainUpdate",
     "Health",
+    "HourPoint",
     "ListEntryCreate",
     "ListEntryRead",
     "LoginRequest",
@@ -87,14 +97,20 @@ __all__ = [
     "PasskeyFinishRequest",
     "PasskeyLoginBeginRequest",
     "PasskeyRead",
+    "QueueActionResult",
+    "QueueEntry",
+    "QueuePage",
+    "QueueRecipient",
     "RecoveryCodesResponse",
     "RegenerateRecoveryRequest",
     "SchedulerTaskCreate",
     "SchedulerTaskRead",
     "SchedulerTaskUpdate",
+    "ServiceStatus",
     "StatsSummary",
     "SymbolGroup",
     "SymbolRule",
+    "SystemStatus",
     "TokenResponse",
     "TotpRegisterResponse",
     "TotpVerifyRequest",

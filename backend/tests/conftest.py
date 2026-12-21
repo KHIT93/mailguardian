@@ -83,6 +83,12 @@ class FakeRedis:
     async def get(self, name: str) -> str | None:
         return self.strings.get(name)
 
+    async def ping(self) -> bool:
+        return True
+
+    async def info(self, section: str = "server") -> dict[str, str]:
+        return {"redis_version": "8.2.0"}
+
 
 @pytest.fixture
 def fake_redis() -> FakeRedis:

@@ -27,6 +27,14 @@ if (token.value) {
           MailGuardian
         </NuxtLink>
         <nav class="flex items-center gap-1">
+          <UButton
+            to="/dashboard"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-layout-dashboard"
+          >
+            Dashboard
+          </UButton>
           <UButton to="/messages" variant="ghost" color="neutral" icon="i-lucide-inbox">
             Messages
           </UButton>
