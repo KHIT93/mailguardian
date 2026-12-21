@@ -56,17 +56,21 @@ integer primary keys stay; this phase changes the public surface only.
       unguessable handles for every record; UUIDs complement, never
       replace, endpoint authorization.
 
-## Phase 2 — Policy and quarantine UX
+## Phase 2 — Policy and quarantine UX *(complete)*
 
-- [ ] Allow/block lists → Rspamd `settings`/`multimap` via Redis-backed maps,
-      applied live without Postfix restarts.
-- [ ] Quarantine browser: search, safe preview, release with re-scan, EML
-      download, bulk delete.
-- [ ] Learn spam/ham from quarantine via Rspamd `/learnspam|/learnham`.
-- [ ] Rule/symbol management UI with per-domain score thresholds.
-- [ ] Dashboards: volumes, held/quarantined, verdict-reason breakdowns,
-      per-domain views.
-- [ ] Audit log completeness for every release/learn/policy action.
+- [x] Allow/block lists → Rspamd `settings`/`multimap` via Redis-backed maps,
+      applied live without Postfix restarts (#228).
+- [x] Quarantine browser: search, safe preview, release with re-scan, EML
+      download, bulk delete (#229).
+- [x] Learn spam/ham from quarantine via Rspamd `/learnspam|/learnham` (#230).
+- [x] Rule/symbol management UI with per-domain score thresholds (#231).
+- [x] Dashboards: volumes, held/quarantined, verdict-reason breakdowns,
+      per-domain views (#232, #236).
+- [x] Audit log completeness for every release/learn/policy action (#234),
+      with audit-driven sign-in lockout.
+- [x] Transport Log viewer over the entire processing log (#233).
+- Deferred: GeoIP enrichment (#235) — optional, needs an external
+      MaxMind license key; revisit with demand.
 
 ## Phase 3 — Signal Engine MVP
 

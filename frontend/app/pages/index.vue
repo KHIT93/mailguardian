@@ -33,8 +33,9 @@ const stack = [
 
 const phases = [
   { name: 'Phase 0', title: 'Foundation', status: 'done' },
-  { name: 'Phase 1', title: 'First end-to-end mail path', status: 'next' },
-  { name: 'Phase 2', title: 'Policy & quarantine UX', status: 'planned' },
+  { name: 'Phase 1', title: 'First end-to-end mail path', status: 'done' },
+  { name: 'Phase 1½', title: 'Identifiers & wiring', status: 'done' },
+  { name: 'Phase 2', title: 'Policy & quarantine UX', status: 'next' },
   { name: 'Phase 3', title: 'Signal Engine MVP', status: 'planned' },
   { name: 'Phase 4', title: 'Multi-node & launch', status: 'planned' },
 ] as const
