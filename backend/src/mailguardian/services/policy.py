@@ -1,27 +1,35 @@
 """Policy rendering: database rows → the Redis maps Rspamd enforces live.
 
-Rspamd owns the Verdict, including list policy (ROADMAP Phase 2): the
-allow/block lists live in the database as the record of truth, and this
-module re-renders them into Redis hashes that Rspamd's ``multimap``
-rules read — global entries into ``mg:<kind>:<type>`` hashes, per-domain
-entries into ``mg:<kind>:<type>:<domain>`` dependent hashes. Every list
-mutation triggers a sync; a scheduler job re-renders periodically so a
-Redis flush or outage self-heals. No Postfix restart is ever involved.
+Rspamd owns the Verdict, including list policy and per-domain tuning
+(ROADMAP Phase 2): the database is the record of truth, and this module
+re-renders it into the Redis data Rspamd reads —
 
-The matching ``multimap`` rules are maintained by this project in
-``installer/rspamd/local.d/multimap.conf``: block rules are declared
-before allow rules, so when both match, the block's forced action wins —
-mirroring the precedence the previous milter-side evaluation had.
+- allow/block entries into ``multimap`` hashes: global entries into
+  ``mg:<kind>:<type>``, per-domain entries into
+  ``mg:<kind>:<type>:<domain>`` dependent hashes;
+- per-domain Domain Policy into ``mg:setting:domain:<domain>`` string
+  keys holding a settings ``apply`` JSON blob (thresholds, symbol
+  weights), read per message by the maintained ``settings_redis``
+  handler.
+
+Every policy mutation triggers a sync; a scheduler job re-renders
+periodically so a Redis flush or outage self-heals. No Postfix restart
+is ever involved. The matching Rspamd rules are maintained by this
+project in ``installer/rspamd/local.d/multimap.conf`` (block rules
+declared before allow rules, so a block beats an allow) and
+``installer/rspamd/rspamd.conf.override``.
 """
 
 import ipaddress
+import json
 import logging
+from typing import Any
 
 from redis.asyncio import Redis
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from mailguardian.models import Domain, ListEntry
+from mailguardian.models import Domain, DomainPolicy, ListEntry
 from mailguardian.services.rspamd import RspamdCheckResult
 
 logger = logging.getLogger(__name__)
@@ -30,9 +38,21 @@ logger = logging.getLogger(__name__)
 ALLOW_SYMBOL_PREFIX = "MG_ALLOW"
 BLOCK_SYMBOL_PREFIX = "MG_BLOCK"
 
-# Only hashes under these prefixes belong to the list policy; scan and
+# Only keys under these prefixes belong to MailGuardian policy; scan and
 # stale-deletion never touch anything else in the shared Redis.
-SCAN_PATTERNS = ("mg:allow:*", "mg:block:*")
+SCAN_PATTERNS = ("mg:allow:*", "mg:block:*", "mg:setting:*")
+
+# Per-domain settings blobs, read by the settings_redis handler.
+SETTING_KEY_PREFIX = "mg:setting:domain:"
+
+# Rspamd's action names inside a settings "actions" block (note the
+# space — never an underscore), keyed by the DomainPolicy field.
+ACTION_NAMES = {
+    "reject_score": "reject",
+    "add_header_score": "add header",
+    "quarantine_score": "quarantine",
+    "greylist_score": "greylist",
+}
 
 
 def _host_kind(value: str) -> str:
@@ -71,15 +91,44 @@ async def collect_policy_maps(session: AsyncSession) -> dict[str, dict[str, str]
     return maps
 
 
-async def sync_policy(session: AsyncSession, redis: Redis) -> dict[str, int]:
-    """Make Redis match the database: replace the policy hashes atomically.
+async def collect_domain_settings(session: AsyncSession) -> dict[str, str]:
+    """Every Domain Policy as a Redis settings blob.
 
-    Every known policy hash is deleted and re-written from the database
-    state (HSET alone would merge and keep deleted entries alive), and
-    the whole swap runs in one pipeline so Rspamd's periodic map polls
-    never observe a half-rendered policy.
+    Returns ``{redis_key: json}`` where the JSON is the ``apply`` block
+    Rspamd expects from a ``settings_redis`` hit: ``actions`` thresholds
+    and ``symbols`` weight overrides. Domains whose policy carries no
+    effective values render nothing (their Verdicts inherit the global
+    thresholds).
     """
-    target = await collect_policy_maps(session)
+    rows = await session.exec(select(DomainPolicy, Domain).join(Domain))
+    blobs: dict[str, str] = {}
+    for policy, domain in rows.all():
+        actions = {}
+        for field, action in ACTION_NAMES.items():
+            value = getattr(policy, field)
+            if value is not None:
+                actions[action] = float(value)
+        apply: dict[str, Any] = {}
+        if actions:
+            apply["actions"] = actions
+        if policy.symbol_scores:
+            apply["symbols"] = {k: float(v) for k, v in policy.symbol_scores.items()}
+        if not apply:
+            continue
+        blobs[SETTING_KEY_PREFIX + domain.name.lower()] = json.dumps(apply)
+    return blobs
+
+
+async def sync_policy(session: AsyncSession, redis: Redis) -> dict[str, int]:
+    """Make Redis match the database: replace the policy data atomically.
+
+    Every known policy hash and settings key is deleted and re-written
+    from the database state (HSET alone would merge and keep deleted
+    entries alive), and the whole swap runs in one pipeline so Rspamd's
+    periodic map polls never observe a half-rendered policy.
+    """
+    target_hashes = await collect_policy_maps(session)
+    target_settings = await collect_domain_settings(session)
     existing: list[str] = []
     for pattern in SCAN_PATTERNS:
         async for key in redis.scan_iter(match=pattern):
@@ -88,11 +137,17 @@ async def sync_policy(session: AsyncSession, redis: Redis) -> dict[str, int]:
     pipe = redis.pipeline(transaction=True)
     if existing:
         pipe.delete(*existing)
-    for key, fields in target.items():
+    for key, fields in target_hashes.items():
         pipe.hset(key, mapping=fields)
+    for key, blob in target_settings.items():
+        pipe.set(key, blob)
     await pipe.execute()
 
-    summary = {"hashes": len(target), "fields": sum(len(f) for f in target.values())}
+    summary = {
+        "hashes": len(target_hashes),
+        "entries": sum(len(f) for f in target_hashes.values()),
+        "settings": len(target_settings),
+    }
     logger.info("Policy maps synced: %s", summary)
     return summary
 

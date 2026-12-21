@@ -37,6 +37,18 @@ async def get_rspamd_client() -> AsyncIterator[RspamdClient]:
 RspamdClientDep = Annotated[RspamdClient, Depends(get_rspamd_client)]
 
 
+async def get_rspamd_controller_client() -> AsyncIterator[RspamdClient]:
+    """A Rspamd controller client for one request; closed afterwards."""
+    client = await CoreContainer.rspamd_controller_client()
+    try:
+        yield client
+    finally:
+        await client.aclose()
+
+
+RspamdControllerDep = Annotated[RspamdClient, Depends(get_rspamd_controller_client)]
+
+
 async def get_redis_client() -> AsyncIterator[Redis]:
     """A Redis client for one request; closed afterwards."""
     client = await CoreContainer.redis_client()

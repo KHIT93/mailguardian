@@ -40,27 +40,35 @@ class FakePipeline:
         self._ops.append(("hset", name, mapping))
         return self
 
+    def set(self, name: str, value: str) -> "FakePipeline":
+        self._ops.append(("set", name, value))
+        return self
+
     async def execute(self) -> None:
         for op in self._ops:
             if op[0] == "delete":
                 for name in op[1]:
                     self._redis.hashes.pop(name, None)
-            else:
+                    self._redis.strings.pop(name, None)
+            elif op[0] == "hset":
                 self._redis.hashes.setdefault(op[1], {}).update(op[2])
+            else:
+                self._redis.strings[op[1]] = op[2]
 
 
 class FakeRedis:
-    """In-memory stand-in for redis.asyncio.Redis (hash commands only)."""
+    """In-memory stand-in for redis.asyncio.Redis (hash + string keys)."""
 
     def __init__(self) -> None:
         self.hashes: dict[str, dict[str, str]] = {}
+        self.strings: dict[str, str] = {}
 
     async def aclose(self) -> None:
         return None
 
     def scan_iter(self, match: str) -> AsyncIterator[str]:
         async def _gen() -> AsyncIterator[str]:
-            for key in list(self.hashes):
+            for key in list(self.hashes) + list(self.strings):
                 if fnmatch.fnmatch(key, match):
                     yield key
 
@@ -71,6 +79,9 @@ class FakeRedis:
 
     async def hgetall(self, name: str) -> dict[str, str]:
         return dict(self.hashes.get(name, {}))
+
+    async def get(self, name: str) -> str | None:
+        return self.strings.get(name)
 
 
 @pytest.fixture

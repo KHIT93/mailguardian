@@ -1,5 +1,6 @@
-"""Live policy maps: DB rows → Redis hashes; symbols → list marks."""
+"""Live policy maps: DB rows → Redis hashes and settings blobs."""
 
+import json
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
@@ -84,7 +85,8 @@ def test_sync_replaces_policy_hashes_and_keeps_foreign_keys(
     redis = FakeRedis()
     redis.hashes["mg:allow:sender"] = {"stale@example.net": "1"}
     redis.hashes["mg:block:sender:gone.example"] = {"old@example.net": "1"}
-    redis.hashes["mg:unrelated"] = {"keep": "1"}
+    redis.strings["mg:setting:domain:gone.example"] = "{}"
+    redis.strings["mg:unrelated"] = "keep"
 
     async def seed(session: AsyncSession) -> None:
         session.add(
@@ -97,11 +99,46 @@ def test_sync_replaces_policy_hashes_and_keeps_foreign_keys(
         return await policy.sync_policy(session, redis)
 
     summary = run_db(sync)
-    assert summary == {"hashes": 1, "fields": 1}
+    assert summary == {"hashes": 1, "entries": 1, "settings": 0}
     assert redis.hashes["mg:allow:sender"] == {"fresh@example.net": "1"}
     assert "mg:block:sender:gone.example" not in redis.hashes
+    assert "mg:setting:domain:gone.example" not in redis.strings
     # Keys outside the policy namespace are never touched.
-    assert "mg:unrelated" in redis.hashes
+    assert "mg:unrelated" in redis.strings
+
+
+def test_domain_policy_renders_settings_blob(
+    run_db: Callable[[SessionFn], Any]
+) -> None:
+    """A Domain Policy becomes a live settings blob keyed by domain."""
+    from mailguardian.models import DomainPolicy
+
+    async def seed(session: AsyncSession) -> None:
+        session.add(Domain(name="example.org"))
+        session.add(Domain(name="plain.example"))
+        session.add(
+            DomainPolicy(
+                domain_id=1,
+                reject_score=12.5,
+                add_header_score=4.0,
+                quarantine_score=None,
+                greylist_score=None,
+                symbol_scores={"BAYES_SPAM": 2.5},
+            )
+        )
+
+    run_db(seed)
+
+    async def collect(session: AsyncSession) -> dict[str, str]:
+        return await policy.collect_domain_settings(session)
+
+    blobs = run_db(collect)
+    # Only domains with an effective policy render; "plain.example" has none.
+    assert list(blobs) == ["mg:setting:domain:example.org"]
+    assert json.loads(blobs["mg:setting:domain:example.org"]) == {
+        "actions": {"reject": 12.5, "add header": 4.0},
+        "symbols": {"BAYES_SPAM": 2.5},
+    }
 
 
 def test_sync_failure_is_best_effort(run_db: Callable[[SessionFn], Any]) -> None:
@@ -194,4 +231,8 @@ def test_policy_sync_task_self_heals(run_db: Callable[[SessionFn], Any]) -> None
 
     state = run_db(check)
     assert state["status"] == "ok"
-    assert state["payload"]["last_summary"] == {"hashes": 1, "fields": 1}
+    assert state["payload"]["last_summary"] == {
+        "hashes": 1,
+        "entries": 1,
+        "settings": 0,
+    }

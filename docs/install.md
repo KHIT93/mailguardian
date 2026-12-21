@@ -91,6 +91,11 @@ Internet ──▶ Postfix (bare metal)
   or Rspamd restart — and a `policy.sync` scheduler job re-renders
   periodically, so a Redis flush self-heals. `mgctl policy-sync` forces
   a render by hand.
+- **Per-domain policy is a live settings blob**: each domain's
+  thresholds and symbol weights are rendered into
+  `mg:setting:domain:<domain>` Redis keys, read per message by the Lua
+  handler in the maintained `rspamd.conf.override` — the same
+  no-restart story as the lists.
 - **Scheduler jobs** tail the Postfix and Rspamd logs into the Transport
   Log; offsets live in the task payload, so restarts are safe.
 

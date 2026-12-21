@@ -2,10 +2,13 @@
 
 Every Rspamd HTTP call in the project goes through this module so that a
 future Rspamd API change stays a single-file fix (ROADMAP watch item).
-Endpoints used: ``/checkv2``, ``/learnspam``, ``/learnham``.
+Scanning goes to the normal worker (``/checkv2``); everything else
+(symbols, thresholds, statistics, learning) is served by the controller
+worker, so the composition root builds one client per worker.
 """
 
 import logging
+from typing import Any
 
 import httpx
 from pydantic import BaseModel, Field
@@ -33,6 +36,22 @@ class RspamdSymbol(BaseModel):
     score: float = 0.0
     description: str | None = None
     options: list[str] = Field(default_factory=list)
+
+
+class RspamdSymbolDef(BaseModel):
+    """One symbol definition as the controller's ``/symbols`` reports it."""
+
+    group: str = ""
+    symbol: str = ""
+    weight: float = 0.0
+    description: str | None = None
+
+
+class RspamdActionThreshold(BaseModel):
+    """One action threshold in the metric (GLOSSARY: Threshold)."""
+
+    action: str
+    value: float = 0.0
 
 
 class RspamdCheckResult(BaseModel):
@@ -84,6 +103,40 @@ class RspamdClient:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+    async def _get_json(self, path: str) -> Any:
+        """GET a JSON document; network and protocol failures raise."""
+        try:
+            response = await self._client.get(path)
+        except httpx.HTTPError as exc:
+            raise RspamdError(f"Rspamd unreachable: {exc}") from exc
+        if response.status_code >= 400:
+            raise RspamdError(f"Rspamd rejected the request: {response.status_code}")
+        return response.json()
+
+    async def symbols(self) -> list[RspamdSymbolDef]:
+        """Every symbol in the metric, with descriptions (controller)."""
+        data = await self._get_json("/symbols")
+        definitions: list[RspamdSymbolDef] = []
+        for group in data:
+            for rule in group.get("rules", []):
+                definitions.append(
+                    RspamdSymbolDef(
+                        group=group.get("group", ""),
+                        symbol=rule.get("symbol", ""),
+                        weight=float(rule.get("weight", 0.0)),
+                        description=rule.get("description"),
+                    )
+                )
+        return definitions
+
+    async def action_thresholds(self) -> list[RspamdActionThreshold]:
+        """The action thresholds of the metric (controller ``/actions``)."""
+        data = await self._get_json("/actions")
+        return [
+            RspamdActionThreshold(action=item.get("action", ""), value=float(item.get("value", 0.0)))
+            for item in data
+        ]
 
     @staticmethod
     def _envelope_headers(

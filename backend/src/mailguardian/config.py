@@ -53,6 +53,8 @@ class Settings(BaseSettings):
 
     # Rspamd (GLOSSARY: the engine owning the Verdict)
     rspamd_url: str = "http://localhost:11333"
+    # The controller worker: /symbols, /actions, /stat, /learnspam, /learnham.
+    rspamd_controller_url: str = "http://localhost:11334"
     rspamd_password: str | None = None
 
     # Redis: shared with Rspamd (Bayes, history) and the live policy maps

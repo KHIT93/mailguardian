@@ -23,6 +23,7 @@ from mailguardian.schemas.domain import (
     DomainRead,
     DomainUpdate,
 )
+from mailguardian.schemas.domain_policy import DomainPolicyRead, DomainPolicyUpsert
 from mailguardian.schemas.health import Health
 from mailguardian.schemas.list_entry import ListEntryCreate, ListEntryRead
 from mailguardian.schemas.message import (
@@ -42,6 +43,12 @@ from mailguardian.schemas.stats import (
     VerdictBreakdown,
     VolumePoint,
 )
+from mailguardian.schemas.symbol import (
+    MetricRead,
+    MetricThreshold,
+    SymbolGroup,
+    SymbolRule,
+)
 from mailguardian.schemas.task import (
     SchedulerTaskCreate,
     SchedulerTaskRead,
@@ -55,6 +62,8 @@ __all__ = [
     "DomainCreate",
     "DomainMemberCreate",
     "DomainMemberRead",
+    "DomainPolicyRead",
+    "DomainPolicyUpsert",
     "DomainRead",
     "DomainStats",
     "DomainUpdate",
@@ -62,6 +71,7 @@ __all__ = [
     "ListEntryCreate",
     "ListEntryRead",
     "LoginRequest",
+    "MeResponse",
     "MessageDetail",
     "MessageHeaderRead",
     "MessagePage",
@@ -70,7 +80,8 @@ __all__ = [
     "MessageRead",
     "MessageScanReportRead",
     "MessageTransportRead",
-    "MeResponse",
+    "MetricRead",
+    "MetricThreshold",
     "NodeCreate",
     "NodeRead",
     "PasskeyFinishRequest",
@@ -82,6 +93,8 @@ __all__ = [
     "SchedulerTaskRead",
     "SchedulerTaskUpdate",
     "StatsSummary",
+    "SymbolGroup",
+    "SymbolRule",
     "TokenResponse",
     "TotpRegisterResponse",
     "TotpVerifyRequest",

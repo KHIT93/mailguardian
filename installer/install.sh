@@ -95,6 +95,7 @@ MG_DATABASE_USER=mailguardian
 MG_DATABASE_PASSWORD=${MG_DB_PASSWORD}
 MG_DATABASE_NAME=mailguardian
 MG_RSPAMD_URL=http://127.0.0.1:11333
+MG_RSPAMD_CONTROLLER_URL=http://127.0.0.1:11334
 MG_RSPAMD_PASSWORD=${MG_RSPAMD_PASSWORD}
 MG_REDIS_URL=redis://localhost:6379/0
 MG_MESSAGE_STORE_DIR=${MG_MESSAGES}
@@ -139,6 +140,7 @@ fi
 # --- Rspamd configuration -----------------------------------------------------
 log "installing the maintained /etc/rspamd/local.d set"
 cp -r "${MG_HOME}/installer/rspamd/local.d/." /etc/rspamd/local.d/
+cp "${MG_HOME}/installer/rspamd/rspamd.conf.override" /etc/rspamd/rspamd.conf.override
 sed -i "s/__RSPAMD_PASSWORD__/${MG_RSPAMD_PASSWORD}/" /etc/rspamd/local.d/worker-controller.inc
 log "enabling and starting Rspamd, Redis and ClamAV"
 systemctl enable --now redis rspamd clamav-daemon 2>/dev/null || systemctl enable --now redis rspamd clamd 2>/dev/null || true

@@ -5,12 +5,14 @@ const route = useRoute()
 const toast = useToast()
 const messageId = route.params.uuid as string
 
-const { data: detail, refresh } = await useFetch<MessageDetail>(
-  `/api/v1/messages/${messageId}`,
+const { data: detail, refresh } = await useAsyncData<MessageDetail>(
+  `message-${messageId}`,
+  () => apiFetch<MessageDetail>(`/api/v1/messages/${messageId}`),
   { server: false, lazy: true },
 )
-const { data: preview } = await useFetch<MessagePreview>(
-  `/api/v1/messages/${messageId}/preview`,
+const { data: preview } = await useAsyncData<MessagePreview>(
+  `message-preview-${messageId}`,
+  () => apiFetch<MessagePreview>(`/api/v1/messages/${messageId}/preview`),
   { server: false, lazy: true },
 )
 

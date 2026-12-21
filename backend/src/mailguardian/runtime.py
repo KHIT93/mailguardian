@@ -44,9 +44,16 @@ async def open_db_session(
 
 
 def build_rspamd_client(settings: Settings) -> RspamdClient:
-    """A fresh Rspamd client; the caller closes it."""
+    """A fresh Rspamd client (normal worker); the caller closes it."""
     return make_rspamd_client(
         base_url=settings.rspamd_url, password=settings.rspamd_password
+    )
+
+
+def build_rspamd_controller_client(settings: Settings) -> RspamdClient:
+    """A fresh Rspamd client (controller worker); the caller closes it."""
+    return make_rspamd_client(
+        base_url=settings.rspamd_controller_url, password=settings.rspamd_password
     )
 
 
@@ -64,4 +71,7 @@ class CoreContainer(BaseContainer):
     session_factory = providers.Singleton(build_session_factory, settings)
     db_session = providers.ContextResource(open_db_session, session_factory)
     rspamd_client = providers.Factory(build_rspamd_client, settings)
+    rspamd_controller_client = providers.Factory(
+        build_rspamd_controller_client, settings
+    )
     redis_client = providers.Factory(build_redis_client, settings)

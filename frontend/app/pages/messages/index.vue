@@ -16,9 +16,10 @@ const query = computed(() => ({
   offset: offset.value,
 }))
 
-const { data: page, pending, refresh } = await useFetch<MessagePage>(
-  '/api/v1/messages',
-  { query, server: false, lazy: true, watch: [query] },
+const { data: page, pending, refresh } = await useAsyncData<MessagePage>(
+  'messages',
+  () => apiFetch<MessagePage>('/api/v1/messages', { query: query.value }),
+  { server: false, lazy: true, watch: [query] },
 )
 
 watchDebounced(search, () => (offset.value = 0), { debounce: 300 })

@@ -1,0 +1,21 @@
+# MailGuardian-maintained Rspamd configuration (rspamd.conf.override).
+#
+# Per-domain settings read live from Redis: the backend renders each
+# domain's policy (Verdict thresholds, symbol weights — GLOSSARY:
+# Domain Policy) into `mg:setting:domain:<rcpt-domain>` as a settings
+# "apply" JSON blob. Rspamd looks the key up per message via the Lua
+# handler below; changes apply with no restart. The allow/block maps
+# live in local.d/multimap.conf and read the same Redis.
+
+settings_redis {
+    handlers {
+        mg_domain_policy = <<EOD
+return function(task)
+  local rcpt = task:get_recipients('smtp')
+  if not (rcpt and rcpt[1] and rcpt[1]['domain']) then return end
+  local key = 'mg:setting:domain:' .. rcpt[1]['domain']:lower()
+  return key
+end
+EOD;
+    }
+}

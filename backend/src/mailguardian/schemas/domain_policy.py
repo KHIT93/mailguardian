@@ -1,0 +1,40 @@
+"""Domain Policy API schemas (GLOSSARY: Domain Policy, Threshold)."""
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, field_validator
+
+
+class DomainPolicyUpsert(BaseModel):
+    """Set or replace one domain's policy; None inherits the global value."""
+
+    reject_score: float | None = None
+    add_header_score: float | None = None
+    quarantine_score: float | None = None
+    greylist_score: float | None = None
+    symbol_scores: dict[str, float] = {}
+
+    @field_validator("symbol_scores")
+    @classmethod
+    def validate_symbols(cls, value: dict[str, float]) -> dict[str, float]:
+        cleaned = {name.strip(): weight for name, weight in value.items()}
+        for name in cleaned:
+            if not name:
+                raise ValueError("Symbol names must not be empty")
+        return cleaned
+
+
+class DomainPolicyRead(BaseModel):
+    """A domain's policy, with the domain it tunes."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    domain_uuid: UUID
+    domain_name: str
+    reject_score: float | None
+    add_header_score: float | None
+    quarantine_score: float | None
+    greylist_score: float | None
+    symbol_scores: dict[str, float]
+    updated_at: datetime
