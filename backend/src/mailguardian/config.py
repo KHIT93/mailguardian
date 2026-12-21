@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     # Sessions
     session_ttl_minutes: int = 60 * 24 * 7  # 7 days
 
+    # Brute-force protection: deny an IP this many failed sign-ins
+    # (auth.login_failed / mfa_failed / passkey_login_failed audit
+    # entries) within the lockout window. 0 disables the lockout.
+    auth_max_failed_attempts: int = 10
+    auth_lockout_minutes: int = 15
+
     # TOTP
     totp_issuer: str = "MailGuardian"
 

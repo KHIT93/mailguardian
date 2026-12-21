@@ -47,6 +47,14 @@ if (token.value) {
             Policies
           </UButton>
           <UButton
+            to="/audit"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-scroll-text"
+          >
+            Audit
+          </UButton>
+          <UButton
             to="/symbols"
             variant="ghost"
             color="neutral"

@@ -25,7 +25,7 @@ from webauthn.helpers.exceptions import (
 from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 
 from mailguardian.api.deps import CurrentUserDep, SessionDep, bearer_scheme
-from mailguardian.audit import log_action
+from mailguardian.audit import assert_sign_in_allowed, log_action
 from mailguardian.config import get_settings
 from mailguardian.models import (
     Domain,
@@ -127,10 +127,11 @@ async def bootstrap(
 @router.post("/login")
 async def login(payload: LoginRequest, request: Request, session: SessionDep) -> TokenResponse:
     """Sign in with email and password, completed by TOTP or a recovery code."""
+    ip = _client_ip(request)
+    await assert_sign_in_allowed(session, ip)
     user = (
         await session.exec(select(User).where(User.email == payload.email.lower()))
     ).first()
-    ip = _client_ip(request)
     if (
         user is None
         or user.password_hash is None
@@ -552,6 +553,8 @@ async def passkey_login_finish(
 ) -> TokenResponse:
     """Complete a passkey sign-in and issue a session token."""
     settings = get_settings()
+    ip = _client_ip(request)
+    await assert_sign_in_allowed(session, ip)
     challenge = await _latest_challenge(session, "login", None)
     if challenge is None:
         raise HTTPException(
@@ -572,6 +575,8 @@ async def passkey_login_finish(
         )
     ).first()
     if credential is None:
+        await log_action(session, action="auth.passkey_login_failed", ip=ip)
+        await session.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unknown passkey",
@@ -587,6 +592,8 @@ async def passkey_login_finish(
             require_user_verification=False,
         )
     except (InvalidAuthenticationResponse, InvalidJSONStructure) as exc:
+        await log_action(session, action="auth.passkey_login_failed", ip=ip)
+        await session.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Passkey verification failed: {exc}",

@@ -18,20 +18,23 @@ async def list_audit_log(
     session: SessionDep,
     action: str | None = None,
     actor_uuid: uuidlib.UUID | None = None,
+    target_type: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
 ) -> list[AuditLogRead]:
-    """Browse the audit log, newest first, with basic filters."""
+    """Browse the audit log, newest first, with filters and paging."""
     query = (
         select(AuditLog, User)
         .join(User, User.id == AuditLog.actor_id, isouter=True)
         .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())  # type: ignore[attr-defined]
-        .limit(limit)
     )
     if action is not None:
         query = query.where(AuditLog.action == action)
     if actor_uuid is not None:
         query = query.where(User.uuid == actor_uuid)
-    rows = await session.exec(query)
+    if target_type is not None:
+        query = query.where(AuditLog.target_type == target_type)
+    rows = await session.exec(query.offset(offset).limit(limit))
     return [
         AuditLogRead(
             created_at=entry.created_at,

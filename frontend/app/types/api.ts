@@ -125,4 +125,14 @@ export interface LearnStatsRead {
   ham_revision: number | null
 }
 
+export interface AuditLogRead {
+  created_at: string
+  actor_uuid: string | null
+  action: string
+  target_type: string | null
+  target_id: string | null
+  detail: Record<string, unknown> | null
+  ip: string | null
+}
+
 export type { UserRead }

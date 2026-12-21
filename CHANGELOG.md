@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The audit log is complete, and it defends the sign-in (#234): failed
+  passkey completions are now audited alongside password/MFA failures,
+  and an IP that exceeds a configurable budget of failed sign-ins
+  (`MG_AUTH_MAX_FAILED_ATTEMPTS`, 0 disables) within the lockout window
+  (`MG_AUTH_LOCKOUT_MINUTES`) is denied with 429 — driven by the audit
+  log itself, so it survives restarts and each denial is recorded as
+  `auth.lockout`. The audit endpoint gained offset paging and a
+  target-type filter, and the console gains an Audit log page with
+  action/target filters and color-coded severity.
 - The quarantine browser closes the MailWatch-parity gaps (#229): a
   dedicated console view over held messages — date-range and text
   filters, safe inline preview (sandboxed iframe over the sanitized
