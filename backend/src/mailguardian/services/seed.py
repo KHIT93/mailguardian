@@ -304,6 +304,15 @@ async def seed_demo_data(
             scanned=True,
             postfix_queue_id=f"BLK{index:08X}",
         )
+        # Quarantine always stores in real traffic; the seeded bulk keeps
+        # that promise so preview-before-release works on every row.
+        if verdict == "quarantine":
+            message.stored_path = ingestion.store_raw_message(
+                settings,
+                str(message.uuid),
+                _demo_raw(message.subject, sender, f"Bulk demo message {index + 1}"),
+            )
+            message.size = 256
         session.add(message)
         # a third of the bulk carries symbols so the reports views have
         # something to rank — those need the flushed id

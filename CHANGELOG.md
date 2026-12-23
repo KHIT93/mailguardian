@@ -8,6 +8,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The console's shared patterns are in place (#253): one `DataTable`
+  wrapper (UTable, server-side sorting, filtering and paging — the
+  messages endpoint gained `sort`/`order`), filters and page stored in
+  the URL (`useQueryState`), row selection with a bulk action bar, and
+  the three states every list owes the operator — skeleton loading,
+  "No matches" with Clear filters vs "No mail yet" with a next step,
+  and what-failed with Retry. Destructive confirmations state the
+  count ("Delete 25 messages?"). On phones rows stack as labeled
+  fields, filters open in a slideover and bulk selection is a Select
+  button — nothing depends on hover.
+- Messages got the product's signature design (#253, closing the #220
+  note): a split view — the list on the left, the selected message on
+  the right with the new `ScoreRuler` (where the score sits between
+  the live metric thresholds) and quick actions; the full detail page
+  carries the same ruler. The Quarantine browser reuses the same
+  table, groups rows by day, previews before release (sandboxed iframe
+  in a slideover) and bulk-deletes with the count-stating step
+  (closing the #229 note). The Overview page leads with problems —
+  down services first — and its numbers link to the filtered lists
+  (closing the #232 note).
+- The frontend now talks to a typed API client generated from
+  FastAPI's OpenAPI schema (#253): `npm run generate:api` dumps the
+  schema offline (`backend/scripts/dump_openapi.py`, JSON gitignored)
+  and regenerates `app/lib/client` (committed like a lockfile); the
+  `api-client` plugin wires bearer auth and the session-expiry
+  redirect into every SDK call.
+- Demo seed data for UI work (#253): `mgctl seed-demo [--messages N]`
+  fills a development database with domains, demo users
+  (admin@demo.example / mailguardian-demo) and messages built to be
+  awkward — long subjects, empty senders, lookalike domains, unicode,
+  unscanned, released quarantine, learned marks, stored EMLs and
+  transport noise — so console work does not wait for the milter
+  (#222).
+
 - The console has a real app shell (#252): a collapsible
   `UDashboardSidebar` (phones get it as a slideover) with role-aware
   navigation — everyone gets Messages, Quarantine, Allow/block lists

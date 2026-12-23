@@ -45,6 +45,8 @@ def test_seed_demo_data_covers_the_awkward_cases(
             "long_subjects": len(long_subjects),
             "released": len(released),
             "quarantined": len(quarantined),
+            # quarantine always stores, so preview works on every row
+            "quarantined_all_stored": all(m.stored_path for m in quarantined),
             "learned": len(learned),
             "stored": len(stored),
             "stored_files": all(
@@ -67,6 +69,7 @@ def test_seed_demo_data_covers_the_awkward_cases(
     assert result["long_subjects"] >= 1
     assert result["released"] >= 1
     assert result["quarantined"] >= 3
+    assert result["quarantined_all_stored"]
     assert result["learned"] >= 2
     assert result["stored"] >= 9
     assert result["stored_files"]

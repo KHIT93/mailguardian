@@ -17,8 +17,9 @@ const busy = ref(false)
 
 const totpCode = computed(() => totpDigits.value.map(d => d ?? '').join(''))
 
-// Sign-in lands where the operator was heading; admins start at the
-// Overview, everyone else at their mail.
+// Sign-in returns the operator to where they were heading; without a
+// remembered target, admins start at the Overview, everyone else at
+// their mail.
 function afterLoginTarget(user: AuthUser | undefined, fallback: string) {
   return user?.is_admin ? '/dashboard' : fallback
 }
@@ -35,10 +36,10 @@ async function submit() {
   busy.value = false
   if (result.ok) {
     const redirect = route.query.redirect as string | undefined
-    const fallback = redirect && redirect.startsWith('/')
+    const target = redirect && redirect.startsWith('/')
       ? redirect
-      : '/messages'
-    await navigateTo(afterLoginTarget(result.user, fallback), { replace: true })
+      : afterLoginTarget(result.user, '/messages')
+    await navigateTo(target, { replace: true })
     return
   }
   if (result.mfaRequired) {

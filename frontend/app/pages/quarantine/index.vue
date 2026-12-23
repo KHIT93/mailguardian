@@ -1,352 +1,426 @@
 <script setup lang="ts">
-import type { MessagePage, MessagePreview, MessageRead } from '~/types/api'
+// Quarantine (#253, closing the #229 note): reuses the messages table
+// with the verdict pinned, groups rows by day, previews before release
+// and deletes in bulk with a count-stating confirmation.
+
+import type { MessagePage, MessageRead } from '~/types/api'
+import {
+  bulkDeleteMessagesApiV1MessagesBulkDeletePost,
+  listMessagesApiV1MessagesGet,
+  previewMessageApiV1MessagesMessageUuidPreviewGet,
+  releaseMessageApiV1MessagesMessageUuidReleasePost,
+} from '~/lib/client/sdk.gen'
 
 useHead({ title: 'Quarantine — MailGuardian' })
 
 const toast = useToast()
+const route = useRoute()
 
-const search = ref('')
-const receivedFrom = ref('')
-const receivedTo = ref('')
-const showReleased = ref(false)
-const offset = ref(0)
-const limit = 25
+const PAGE_SIZE = 25
+
+// --- mobile: select mode and the filter slideover ---------------------------
+const selectMode = ref(false)
+const filterSlideoverOpen = ref(false)
+
+// --- filters: URL state, verdict pinned to quarantine -----------------------
+const { state: filters, active: filtersActive, reset: resetFilters } = useQueryState({
+  search: '',
+  domain_uuid: '',
+  released: '0',
+  page: '0',
+})
+
+watch(
+  () => route.query.domain_uuid,
+  value => {
+    const next = typeof value === 'string' ? value : ''
+    if (next !== filters.domain_uuid) {
+      filters.domain_uuid = next
+      filters.page = '0'
+    }
+  },
+)
+
+const offset = computed(() => Number(filters.page || '0') * PAGE_SIZE)
+const showReleased = computed({
+  get: () => filters.released !== '0',
+  set: value => (filters.released = value ? '1' : '0'),
+})
 
 const query = computed(() => ({
   verdict: 'quarantine',
-  released: showReleased.value ? undefined : false,
-  ...(search.value ? { search: search.value } : {}),
-  ...(receivedFrom.value ? { received_from: new Date(receivedFrom.value).toISOString() } : {}),
-  ...(receivedTo.value ? { received_to: new Date(receivedTo.value).toISOString() } : {}),
-  limit,
+  ...(filters.released === '0' ? { released: false } : {}),
+  ...(filters.search ? { search: filters.search } : {}),
+  ...(filters.domain_uuid ? { domain_uuid: filters.domain_uuid } : {}),
+  limit: PAGE_SIZE,
   offset: offset.value,
 }))
 
-const { data: page, pending, status, refresh } = await useAsyncData<MessagePage>(
-  'quarantine',
-  () => apiFetch<MessagePage>('/api/v1/messages', { query: query.value }),
+const { data: page, pending, error, status, refresh } = await useAsyncData<MessagePage | null>(
+  'quarantine-list',
+  async () => {
+    const result = await listMessagesApiV1MessagesGet({ query: query.value })
+    if (result.error) throw result.error
+    return result.data ?? null
+  },
   { server: false, lazy: true, watch: [query] },
 )
 
-// `server: false` skips the fetch during SSR, where `pending` is false
-// and `status` stays 'idle'; treat that as loading too so the server and
-// client render the same spinner (no hydration mismatch).
 const loading = computed(() => pending.value || status.value === 'idle')
+const items = computed<MessageRead[]>(() => page.value?.items ?? [])
 
-watchDebounced([search, receivedFrom, receivedTo, showReleased], () => {
-  offset.value = 0
-}, { debounce: 300 })
-
-// --- selection ------------------------------------------------------------
-const selected = ref<Record<string, boolean>>({})
-const selectedUuids = computed(() =>
-  (page.value?.items || []).filter(m => selected.value[m.uuid]).map(m => m.uuid),
-)
-const allSelected = computed(
-  () =>
-    !!page.value?.items.length &&
-    page.value.items.every(m => selected.value[m.uuid]),
-)
-function toggleAll() {
-  const next = !allSelected.value
-  for (const m of page.value?.items || []) selected.value[m.uuid] = next
+// --- grouping by day ------------------------------------------------------
+function dayLabel(value: string) {
+  const date = new Date(value)
+  const today = new Date()
+  const yesterday = new Date()
+  yesterday.setDate(today.getDate() - 1)
+  if (date.toDateString() === today.toDateString()) return 'Today'
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 }
 
+const dayOf = computed(() => {
+  const labels: Record<string, string> = {}
+  let lastDay = ''
+  for (const m of items.value) {
+    const day = new Date(m.received_at).toDateString()
+    labels[m.uuid] = day !== lastDay ? dayLabel(m.received_at) : ''
+    lastDay = day
+  }
+  return labels
+})
+
 // --- bulk delete ----------------------------------------------------------
-const confirmOpen = ref(false)
+const rowSelection = ref<Record<string, boolean>>({})
+const selectedCount = computed(() => Object.values(rowSelection.value).filter(Boolean).length)
+const selectedUuids = computed(() =>
+  Object.entries(rowSelection.value)
+    .filter(([, value]) => value)
+    .map(([uuid]) => uuid),
+)
+
+const confirmDelete = ref(false)
 const deleting = ref(false)
 
 async function bulkDelete() {
   if (selectedUuids.value.length === 0) return
   deleting.value = true
   try {
-    const result = await apiFetch<{ deleted: string[]; missing: string[] }>(
-      '/api/v1/messages/bulk-delete',
-      { method: 'POST', body: { uuids: selectedUuids.value } },
-    )
-    const missing = result.missing.length
+    const result = await bulkDeleteMessagesApiV1MessagesBulkDeletePost({
+      body: { uuids: selectedUuids.value },
+    })
+    const deleted = result.data?.deleted.length ?? 0
+    const missing = result.data?.missing.length ?? 0
     toast.add({
-      title: `Deleted ${result.deleted.length} message${result.deleted.length === 1 ? '' : 's'}${missing ? `, ${missing} already gone` : ''}`,
+      title: `Deleted ${deleted} message${deleted === 1 ? '' : 's'}${missing ? `, ${missing} already gone` : ''}`,
       color: missing ? 'warning' : 'success',
     })
-    selected.value = {}
-    confirmOpen.value = false
+    rowSelection.value = {}
+    confirmDelete.value = false
     await refresh()
-  } catch (error: unknown) {
-    const detail = (error as { data?: { detail?: string } })?.data?.detail
-    toast.add({ title: detail || 'Delete failed', color: 'error' })
+  } catch {
+    toast.add({ title: 'Delete failed', color: 'error' })
   } finally {
     deleting.value = false
   }
 }
 
-// --- row actions ----------------------------------------------------------
-const previewUuid = ref<string | null>(null)
-const preview = ref<MessagePreview | null>(null)
+// --- preview before release ----------------------------------------------
+const previewOpen = ref(false)
+const previewUuid = ref('')
 const previewLoading = ref(false)
+const previewHtml = ref<string | null>(null)
+const previewText = ref<string | null>(null)
+const releasing = ref(false)
 
-async function togglePreview(message: MessageRead) {
-  if (previewUuid.value === message.uuid) {
-    previewUuid.value = null
-    return
-  }
+async function openPreview(message: MessageRead) {
   previewUuid.value = message.uuid
-  preview.value = null
+  previewHtml.value = null
+  previewText.value = null
   previewLoading.value = true
+  previewOpen.value = true
   try {
-    preview.value = await apiFetch<MessagePreview>(
-      `/api/v1/messages/${message.uuid}/preview`,
-    )
+    const result = await previewMessageApiV1MessagesMessageUuidPreviewGet({
+      path: { message_uuid: message.uuid },
+    })
+    if (result.error) throw result.error
+    previewHtml.value = result.data?.html ?? null
+    previewText.value = result.data?.text ?? null
   } catch {
     toast.add({ title: 'Preview failed', color: 'error' })
-    previewUuid.value = null
+    previewOpen.value = false
   } finally {
     previewLoading.value = false
   }
 }
 
-const busyUuid = ref<string | null>(null)
-
-async function release(message: MessageRead) {
-  busyUuid.value = message.uuid
+async function releaseSelected() {
+  releasing.value = true
   try {
-    await apiFetch(`/api/v1/messages/${message.uuid}/release`, { method: 'POST' })
-    toast.add({ title: 'Released after re-scan', color: 'success' })
+    const result = await releaseMessageApiV1MessagesMessageUuidReleasePost({
+      path: { message_uuid: previewUuid.value },
+    })
+    if (result.error) throw result.error
+    toast.add({ title: 'Released', color: 'success' })
+    previewOpen.value = false
     await refresh()
-  } catch (error: unknown) {
-    const detail = (error as { data?: { detail?: string } })?.data?.detail
+  } catch (err: unknown) {
+    const detail = (err as { detail?: string })?.detail
     toast.add({ title: detail || 'Release failed', color: 'error' })
   } finally {
-    busyUuid.value = null
+    releasing.value = false
   }
 }
 
-async function download(message: MessageRead) {
-  try {
-    const blob = await apiFetch<Blob>(`/api/v1/messages/${message.uuid}/download`, {
-      responseType: 'blob',
-    })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${message.uuid}.eml`
-    link.click()
-    URL.revokeObjectURL(url)
-  } catch {
-    toast.add({ title: 'Download failed', color: 'error' })
-  }
-}
+const columns = [
+  {
+    accessorKey: 'received_at',
+    header: 'Received',
+    meta: { class: { th: 'w-36', td: 'w-36' } },
+  },
+  {
+    accessorKey: 'sender',
+    header: 'Sender',
+    meta: { class: { th: 'w-48', td: 'w-48' } },
+  },
+  { accessorKey: 'subject', header: 'Subject' },
+  {
+    accessorKey: 'score',
+    header: 'Score',
+    meta: { class: { th: 'w-16 text-right', td: 'w-16 text-right' } },
+  },
+  {
+    accessorKey: 'actions',
+    header: '',
+    meta: { class: { th: 'w-28', td: 'w-28' } },
+  },
+]
 
 function fmtDate(value: string) {
   return new Date(value).toLocaleString()
 }
-
-const hasPrev = computed(() => offset.value > 0)
-const hasNext = computed(() => !!page.value && offset.value + limit < page.value.total)
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="flex flex-wrap items-center gap-3">
       <h1 class="text-xl font-bold flex-1">Quarantine</h1>
-      <UCheckbox
-        v-model="showReleased"
-        label="Show released"
-        class="text-sm"
-        @update:model-value="offset = 0"
-      />
+      <UBadge v-if="page" variant="subtle" :color="page.total ? 'warning' : 'success'">
+        {{ page.total }} held
+      </UBadge>
       <UButton
-        icon="i-lucide-trash-2"
-        color="error"
-        variant="soft"
-        :disabled="selectedUuids.length === 0"
-        @click="confirmOpen = true"
+        class="sm:hidden"
+        :variant="selectMode ? 'solid' : 'outline'"
+        color="neutral"
+        icon="i-lucide-check-square"
+        @click="selectMode = !selectMode"
       >
-        Delete selected
-        <UBadge
-          v-if="selectedUuids.length"
-          color="error"
-          variant="solid"
-          class="ml-1"
-        >
-          {{ selectedUuids.length }}
-        </UBadge>
+        {{ selectMode ? 'Done selecting' : 'Select' }}
       </UButton>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3">
-      <UInput
-        v-model="search"
-        placeholder="Search sender or subject…"
-        icon="i-lucide-search"
-        class="w-64"
-      />
-      <UPopover>
-        <UButton
-          variant="ghost"
-          color="neutral"
-          icon="i-lucide-calendar"
-          label="Date range"
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="hidden sm:flex items-center gap-2">
+        <UInput
+          v-model="filters.search"
+          placeholder="Search sender, subject, recipient, queue id…"
+          icon="i-lucide-search"
+          class="w-64"
         />
-        <template #content>
-          <div class="p-4 space-y-3">
-            <UFormField label="Received from">
-              <UInput v-model="receivedFrom" type="datetime-local" class="w-56" />
+        <UCheckbox v-model="showReleased" label="Show released" class="text-sm" />
+      </div>
+      <UButton
+        class="sm:hidden"
+        variant="outline"
+        color="neutral"
+        icon="i-lucide-sliders-horizontal"
+        @click="filterSlideoverOpen = true"
+      >
+        Filters
+      </UButton>
+      <USlideover v-model:open="filterSlideoverOpen" title="Filters">
+        <template #body>
+          <div class="space-y-4">
+            <UFormField label="Search">
+              <UInput
+                v-model="filters.search"
+                placeholder="Sender, subject, recipient, queue id…"
+                icon="i-lucide-search"
+                class="w-full"
+              />
             </UFormField>
-            <UFormField label="Received to">
-              <UInput v-model="receivedTo" type="datetime-local" class="w-56" />
-            </UFormField>
+            <UCheckbox v-model="showReleased" label="Show released" class="text-sm" />
+            <UButton block variant="outline" color="neutral" icon="i-lucide-x" @click="resetFilters()">
+              Clear filters
+            </UButton>
           </div>
         </template>
-      </UPopover>
+      </USlideover>
     </div>
 
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
-      <div v-if="loading" class="p-8 text-center text-muted">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
-      </div>
-
-      <div v-else-if="!page || page.items.length === 0" class="p-8 text-center text-muted">
-        Nothing is being held. The quarantine is empty.
-      </div>
-
-      <div v-else class="divide-y divide-default">
-        <div
-          class="hidden sm:grid grid-cols-12 gap-2 px-4 py-2 text-xs font-semibold text-muted uppercase items-center"
-        >
-          <div class="col-span-1"><UCheckbox :model-value="allSelected" @update:model-value="toggleAll" /></div>
-          <div class="col-span-3">Received</div>
-          <div class="col-span-3">Sender</div>
-          <div class="col-span-3">Subject</div>
-          <div class="col-span-2 text-right">Actions</div>
-        </div>
-
-        <template v-for="m in page.items" :key="m.uuid">
-          <div class="grid grid-cols-12 gap-2 px-4 py-3 hover:bg-elevated transition-colors items-center">
-            <div class="col-span-2 sm:col-span-1">
-              <UCheckbox v-model="selected[m.uuid]" />
-            </div>
-            <div class="col-span-10 sm:col-span-3 text-sm text-muted truncate">
-              {{ fmtDate(m.received_at) }}
-            </div>
-            <div class="col-span-6 sm:col-span-3 text-sm truncate">{{ m.sender }}</div>
-            <div class="col-span-6 sm:col-span-3 text-sm truncate">
-              {{ m.subject || '—' }}
-              <UBadge v-if="m.released_at" color="success" variant="subtle" class="ml-1">
-                released
-              </UBadge>
-            </div>
-            <div class="col-span-12 sm:col-span-2 flex sm:justify-end gap-1">
-              <UTooltip text="Safe preview">
-                <UButton
-                  variant="ghost"
-                  color="neutral"
-                  icon="i-lucide-eye"
-                  aria-label="Preview"
-                  @click="togglePreview(m)"
-                />
-              </UTooltip>
-              <UTooltip v-if="!m.released_at" text="Release after re-scan">
-                <UButton
-                  variant="ghost"
-                  color="warning"
-                  icon="i-lucide-mail-plus"
-                  aria-label="Release"
-                  :loading="busyUuid === m.uuid"
-                  @click="release(m)"
-                />
-              </UTooltip>
-              <UTooltip text="Download EML">
-                <UButton
-                  variant="ghost"
-                  color="neutral"
-                  icon="i-lucide-download"
-                  aria-label="Download"
-                  @click="download(m)"
-                />
-              </UTooltip>
-              <UTooltip text="Full detail">
-                <UButton
-                  variant="ghost"
-                  color="neutral"
-                  icon="i-lucide-arrow-up-right"
-                  :to="`/messages/${m.uuid}`"
-                  aria-label="Open detail"
-                />
-              </UTooltip>
-            </div>
-          </div>
-
-          <div v-if="previewUuid === m.uuid" class="px-4 pb-4 bg-muted/25">
-            <div v-if="previewLoading" class="py-6 text-center text-muted">
-              <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin inline" />
-            </div>
-            <div v-else-if="preview?.html || preview?.text" class="pt-3">
-              <iframe
-                v-if="preview?.html"
-                :srcdoc="preview.html"
-                sandbox=""
-                class="w-full h-72 rounded-lg border border-default bg-white"
-                title="Message preview"
-              />
-              <pre
-                v-else-if="preview?.text"
-                class="p-3 rounded-lg border border-default whitespace-pre-wrap text-sm overflow-x-auto"
-              >{{ preview.text }}</pre>
-            </div>
-            <p v-else class="py-3 text-sm text-muted">No previewable body parts.</p>
+      <DataTable
+        v-model:row-selection="rowSelection"
+        :data="items"
+        :columns="columns"
+        :total="page?.total ?? 0"
+        :loading="loading"
+        :error="error"
+        error-what="the quarantine"
+        selectable
+        :page-size="PAGE_SIZE"
+        :filters-active="filtersActive"
+        :mobile="[
+          { key: 'sender', label: 'Sender' },
+          { key: 'subject', label: 'Subject' },
+          { key: 'received_at', label: 'Received' },
+          { key: 'actions', label: '' },
+        ]"
+        :row-to="selectMode ? undefined : (row: MessageRead) => `/messages/${row.uuid}`"
+        empty-icon="i-lucide-shield-check"
+        empty-next-step="Nothing is being held. The quarantine fills when Rspamd's verdict is to store a message instead of delivering it."
+        @page="value => filters.page = String(Math.floor(value / PAGE_SIZE))"
+        @retry="refresh()"
+        @clear="resetFilters()"
+      >
+        <template #received_at-cell="{ row }">
+          <div class="text-sm">
+            <span v-if="dayOf[row.original.uuid]" class="block text-[11px] uppercase font-semibold text-dimmed">
+              {{ dayOf[row.original.uuid] }}
+            </span>
+            <span class="text-muted">{{ fmtDate(row.original.received_at) }}</span>
           </div>
         </template>
-      </div>
+
+        <template #sender-cell="{ row }">
+          <div class="text-sm truncate">{{ row.original.sender || '—' }}</div>
+        </template>
+
+        <template #subject-cell="{ row }">
+          <div class="text-sm truncate">
+            {{ row.original.subject || '(no subject)' }}
+            <UBadge v-if="row.original.released_at" color="success" variant="subtle" icon="i-lucide-mail-plus">
+              released
+            </UBadge>
+          </div>
+        </template>
+
+        <template #score-cell="{ row }">
+          <div class="text-sm text-right tabular-nums">
+            {{ row.original.score !== null && row.original.score !== undefined ? row.original.score.toFixed(1) : '—' }}
+          </div>
+        </template>
+
+        <template #actions-cell="{ row }">
+          <div class="flex justify-end gap-1">
+            <UTooltip text="Preview before release">
+              <UButton
+                v-if="row.original.stored"
+                variant="ghost"
+                color="neutral"
+                icon="i-lucide-eye"
+                :aria-label="`Preview message from ${row.original.sender || 'unknown sender'}`"
+                @click.stop="openPreview(row.original)"
+              />
+            </UTooltip>
+            <UTooltip text="Full detail">
+              <UButton
+                variant="ghost"
+                color="neutral"
+                icon="i-lucide-arrow-up-right"
+                :aria-label="`Open detail for message from ${row.original.sender || 'unknown sender'}`"
+                :to="`/messages/${row.original.uuid}`"
+                @click.stop
+              />
+            </UTooltip>
+          </div>
+        </template>
+      </DataTable>
 
       <div
-        v-if="page && page.total > limit"
+        v-if="page && page.total > PAGE_SIZE"
         class="flex items-center justify-between border-t border-default px-4 py-2 text-sm text-muted"
       >
-        <span>{{ offset + 1 }}–{{ Math.min(offset + limit, page.total) }} of {{ page.total }}</span>
-        <div class="flex gap-1">
-          <UButton
-            :disabled="!hasPrev"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-chevron-left"
-            aria-label="Previous page"
-            @click="offset = Math.max(0, offset - limit); refresh()"
-          />
-          <UButton
-            :disabled="!hasNext"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-chevron-right"
-            aria-label="Next page"
-            @click="offset = offset + limit; refresh()"
-          />
-        </div>
+        <span class="tabular-nums">
+          {{ offset + 1 }}–{{ Math.min(offset + PAGE_SIZE, page.total) }} of {{ page.total }}
+        </span>
+        <UPagination
+          :model-value="Number(filters.page || '0') + 1"
+          :page-count="Math.max(1, Math.ceil(page.total / PAGE_SIZE))"
+          :total="page.total"
+          @update:model-value="(value: number) => filters.page = String(value - 1)"
+        />
       </div>
     </UCard>
 
-    <UModal v-model:open="confirmOpen" title="Delete selected messages?">
+    <BulkActionBar :count="selectedCount" noun="message">
+      <UButton
+        color="error"
+        variant="soft"
+        icon="i-lucide-trash-2"
+        @click="confirmDelete = true"
+      >
+        Delete
+      </UButton>
+    </BulkActionBar>
+
+    <ConfirmAction
+      v-model:open="confirmDelete"
+      :title="`Delete ${selectedCount} message${selectedCount === 1 ? '' : 's'}?`"
+      description="They are removed with all their records and stored EML files. This cannot be undone."
+      :confirm-label="`Delete ${selectedCount} message${selectedCount === 1 ? '' : 's'}`"
+      :loading="deleting"
+      @confirm="bulkDelete"
+    />
+
+    <!-- Preview before release: see it, then decide. -->
+    <USlideover
+      v-model:open="previewOpen"
+      title="Held message"
+      description="Safe preview — remote content and scripts are removed."
+    >
       <template #body>
-        <p class="text-sm text-muted">
-          {{ selectedUuids.length }} message{{ selectedUuids.length === 1 ? '' : 's' }}
-          will be removed with all records and stored EML files. This cannot be undone.
-        </p>
+        <div v-if="previewLoading" class="py-8 text-center text-muted">
+          <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
+        </div>
+        <template v-else>
+          <iframe
+            v-if="previewHtml"
+            :srcdoc="previewHtml"
+            sandbox=""
+            class="w-full h-80 rounded-lg border border-default bg-white"
+            title="Message preview"
+          />
+          <pre
+            v-else-if="previewText"
+            class="p-3 rounded-lg border border-default whitespace-pre-wrap text-sm overflow-x-auto"
+          >{{ previewText }}</pre>
+          <p v-else class="text-sm text-muted py-4 text-center">
+            No previewable body parts.
+          </p>
+        </template>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
-          <UButton variant="ghost" color="neutral" @click="confirmOpen = false">
-            Cancel
+          <UButton
+            variant="ghost"
+            color="neutral"
+            :to="`/messages/${previewUuid}`"
+            icon="i-lucide-arrow-up-right"
+          >
+            Full detail
           </UButton>
           <UButton
-            color="error"
-            icon="i-lucide-trash-2"
-            :loading="deleting"
-            @click="bulkDelete"
+            color="warning"
+            icon="i-lucide-mail-plus"
+            :loading="releasing"
+            @click="releaseSelected"
           >
-            Delete permanently
+            Release
           </UButton>
         </div>
       </template>
-    </UModal>
+    </USlideover>
   </div>
 </template>

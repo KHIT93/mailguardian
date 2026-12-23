@@ -5,6 +5,7 @@ import type {
   QueuePage,
   StatsSummary,
   SystemStatus,
+  VerdictBreakdown,
   VolumePoint,
 } from '~/types/api'
 
@@ -58,6 +59,27 @@ function serviceIcon(name: string) {
 function upColor(up: boolean | null) {
   return up === true ? 'success' : up === false ? 'error' : 'neutral'
 }
+
+// Problems first (#232 note): a down service outranks an up one in
+// reading order, unknowns sit between.
+const orderedServices = computed(() => {
+  const rank = (up: boolean | null) => (up === false ? 0 : up === null ? 1 : 2)
+  return [...(system.value?.services ?? [])].sort(
+    (a, b) => rank(a.up) - rank(b.up),
+  )
+})
+
+// The verdict breakdown rides beside the volumes; every count links to
+// the filtered message list.
+const { data: verdicts } = await useAsyncData<VerdictBreakdown[]>(
+  'dashboard-verdicts',
+  () => apiFetch<VerdictBreakdown[]>('/api/v1/stats/verdicts', { query: { days: 7 } }),
+  { server: false, lazy: true },
+)
+
+const verdictTotal = computed(() =>
+  (verdicts.value || []).reduce((sum, v) => sum + v.count, 0),
+)
 
 function fmtHour(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit' })
@@ -148,12 +170,12 @@ async function deleteEntry() {
       </UButton>
     </div>
 
-    <!-- Services -->
+    <!-- Services: problems first -->
     <div v-if="systemLoading" class="text-center text-muted py-4">
       <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin inline" />
     </div>
     <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-      <UCard v-for="service in system?.services || []" :key="service.name">
+      <UCard v-for="service in orderedServices" :key="service.name">
         <div class="flex items-start justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <UIcon :name="serviceIcon(service.name)" class="size-5 text-primary shrink-0" />
@@ -169,7 +191,7 @@ async function deleteEntry() {
       </UCard>
     </div>
 
-    <!-- Load + summary -->
+    <!-- Load + summary: every number links to its filtered list -->
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-2">Load averages</p>
@@ -180,28 +202,55 @@ async function deleteEntry() {
           </span>
         </div>
       </UCard>
-      <UCard>
-        <p class="text-xs uppercase text-muted font-semibold mb-2">Messages today</p>
-        <p class="text-2xl font-bold tabular-nums">{{ summary?.messages_today ?? '—' }}</p>
-        <p class="text-xs text-muted mt-1">{{ summary?.messages_total ?? 0 }} total</p>
-      </UCard>
-      <UCard>
-        <p class="text-xs uppercase text-muted font-semibold mb-2">Quarantined today</p>
-        <p class="text-2xl font-bold text-warning tabular-nums">
-          {{ summary?.quarantined_today ?? '—' }}
-        </p>
-        <p class="text-xs text-muted mt-1">{{ summary?.quarantined_total ?? 0 }} total</p>
-      </UCard>
-      <UCard>
-        <p class="text-xs uppercase text-muted font-semibold mb-2">Blocked today</p>
-        <p class="text-2xl font-bold text-error tabular-nums">
-          {{ summary?.block_listed_total ?? '—' }}
-        </p>
-        <p class="text-xs text-muted mt-1">
-          {{ summary?.allow_listed_total ?? 0 }} allow-listed all-time
-        </p>
-      </UCard>
+      <NuxtLink to="/messages" class="block rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        <UCard :ui="{ body: 'h-full' }" class="h-full hover:border-accented transition-colors">
+          <p class="text-xs uppercase text-muted font-semibold mb-2">Messages today</p>
+          <p class="text-2xl font-bold tabular-nums">{{ summary?.messages_today ?? '—' }}</p>
+          <p class="text-xs text-muted mt-1">{{ summary?.messages_total ?? 0 }} total</p>
+        </UCard>
+      </NuxtLink>
+      <NuxtLink to="/quarantine" class="block rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        <UCard :ui="{ body: 'h-full' }" class="h-full hover:border-accented transition-colors">
+          <p class="text-xs uppercase text-muted font-semibold mb-2">Quarantined today</p>
+          <p class="text-2xl font-bold text-warning tabular-nums">
+            {{ summary?.quarantined_today ?? '—' }}
+          </p>
+          <p class="text-xs text-muted mt-1">{{ summary?.quarantined_total ?? 0 }} total</p>
+        </UCard>
+      </NuxtLink>
+      <NuxtLink to="/messages?verdict=reject" class="block rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        <UCard :ui="{ body: 'h-full' }" class="h-full hover:border-accented transition-colors">
+          <p class="text-xs uppercase text-muted font-semibold mb-2">Rejected (all time)</p>
+          <p class="text-2xl font-bold text-error tabular-nums">
+            {{ summary?.block_listed_total ?? '—' }}
+          </p>
+          <p class="text-xs text-muted mt-1">
+            {{ summary?.allow_listed_total ?? 0 }} allow-listed all-time
+          </p>
+        </UCard>
+      </NuxtLink>
     </div>
+
+    <!-- Verdict breakdown: each row links to the filtered list -->
+    <UCard v-if="verdictTotal > 0">
+      <template #header>
+        <span class="font-semibold text-sm">Verdict breakdown (7 days)</span>
+      </template>
+      <div class="space-y-2">
+        <NuxtLink
+          v-for="entry in verdicts || []"
+          :key="entry.verdict || 'null'"
+          :to="entry.verdict ? `/messages?verdict=${entry.verdict}` : '/messages'"
+          class="flex items-center justify-between text-sm group"
+        >
+          <span>{{ verdictLabel(entry.verdict) }}</span>
+          <span class="text-muted tabular-nums">
+            {{ entry.count }}
+            <UIcon name="i-lucide-arrow-up-right" class="size-3.5 inline opacity-0 group-hover:opacity-100 transition-opacity" />
+          </span>
+        </NuxtLink>
+      </div>
+    </UCard>
 
     <!-- Processing charts -->
     <div class="grid gap-4 lg:grid-cols-2">

@@ -59,6 +59,15 @@ Conventions and gotchas for developers and AI agents. Complements
 - **Nuxt UI v4 is the component source:** use `U*` components and their
   theming (`ui` prop, `app.config.ts`) before writing custom CSS; reach for
   Tailwind utilities before raw CSS either way.
+- **The typed API client is generated.** `app/lib/client/` comes from the
+  backend's OpenAPI schema: after changing any route, run `npm run
+  generate:api` (dumps `backend/openapi.json` offline via uv, regenerates
+  the SDK) and commit the result like a lockfile — never edit it by hand.
+  Call the SDK through the `api-client` plugin's client: it attaches the
+  bearer token and the session-expiry redirect. URL-visible state (filters,
+  paging) uses `useQueryState`; tables use `DataTable.vue` (UTable wrapper
+  with server-side sort/filter/page, selection and the loading/empty/
+  error states).
 - **Icons are lucide**, installed locally (`@iconify-json/lucide`), so builds
   and dev work offline.
 - **npm is the package manager**, pinned via `packageManager` in

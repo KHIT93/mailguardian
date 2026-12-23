@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MessageDetail, MessagePreview, MessageRead } from '~/types/api'
+import type { MessageDetail, MessagePreview, MessageRead, MetricThreshold } from '~/types/api'
 
 const route = useRoute()
 const toast = useToast()
@@ -13,6 +13,20 @@ const { data: detail, refresh } = await useAsyncData<MessageDetail>(
 const { data: preview } = await useAsyncData<MessagePreview>(
   `message-preview-${messageId}`,
   () => apiFetch<MessagePreview>(`/api/v1/messages/${messageId}/preview`),
+  { server: false, lazy: true },
+)
+
+// The live metric thresholds feed the score ruler; a failed fetch
+// (unreachable controller, non-admin) falls back to the classic defaults.
+const { data: thresholds } = await useAsyncData<MetricThreshold[] | null>(
+  'metric-thresholds',
+  async () => {
+    try {
+      return await apiFetch<MetricThreshold[]>('/api/v1/symbols/thresholds')
+    } catch {
+      return null
+    }
+  },
   { server: false, lazy: true },
 )
 
@@ -147,7 +161,7 @@ const headersOpen = ref(false)
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">Score</p>
-        <p class="tabular-nums">{{ message.score !== null ? message.score.toFixed(1) : '—' }}</p>
+        <ScoreRuler :score="message.score" :thresholds="thresholds || null" hide-label />
         <div class="flex flex-wrap gap-1 mt-1">
           <UBadge v-if="message.scanned" color="neutral" variant="subtle">scanned</UBadge>
           <UBadge v-if="message.allow_listed" color="success" variant="subtle">allow-listed</UBadge>
