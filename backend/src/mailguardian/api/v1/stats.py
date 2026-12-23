@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import and_, case, func
 from sqlmodel import select
 
-from mailguardian.api.deps import AdminUserDep, SessionDep
+from mailguardian.api.deps import AdminUserDep, DomainScopeDep, SessionDep
 from mailguardian.models import (
     Domain,
     Message,
@@ -28,6 +28,24 @@ from mailguardian.utils import utcnow
 router = APIRouter(prefix="/stats", tags=["stats"])
 
 VERDICT_BUCKETS = ("deliver", "quarantine", "reject", "add_header")
+
+
+def _require_reports(scope: DomainScopeDep) -> DomainScopeDep:
+    """Reports are for global and domain administrators (GLOSSARY: Domain
+    admins see their own domains, never the fleet)."""
+    if not scope.can_view_reports:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Reports require domain administrator access",
+        )
+    return scope
+
+
+def _reports_condition(scope: DomainScopeDep):
+    """The domain filter Reports run under; ``None`` means unrestricted."""
+    if scope.unrestricted:
+        return None
+    return Message.domain_id.in_(scope.admin_ids)
 
 
 def _hour_key(value: datetime) -> str:
@@ -79,7 +97,7 @@ def _empty_bucket() -> dict[str, int]:
 
 @router.get("/volumes")
 async def volumes(
-    _admin: AdminUserDep,
+    scope: DomainScopeDep,
     session: SessionDep,
     days: int = Query(default=7, ge=1, le=90),
 ) -> list[VolumePoint]:
@@ -88,10 +106,13 @@ async def volumes(
     Bucketing happens in Python: SQLite has no date_trunc and PostgreSQL
     has no date(), so SQL-level truncation would not be dialect-neutral.
     """
+    _require_reports(scope)
     cutoff = utcnow() - timedelta(days=days)
-    rows = await session.exec(
-        select(Message.created_at, Message.verdict).where(Message.created_at >= cutoff)
-    )
+    query = select(Message.created_at, Message.verdict).where(Message.created_at >= cutoff)
+    condition = _reports_condition(scope)
+    if condition is not None:
+        query = query.where(condition)
+    rows = await session.exec(query)
     buckets: dict[str, dict[str, int]] = {}
     for created_at, verdict in rows.all():
         date = created_at.date().isoformat()
@@ -138,42 +159,48 @@ async def hourly(
 
 @router.get("/verdicts")
 async def verdicts(
-    _admin: AdminUserDep,
+    scope: DomainScopeDep,
     session: SessionDep,
     days: int = Query(default=7, ge=1, le=90),
 ) -> list[VerdictBreakdown]:
     """Verdict breakdown over the last N days."""
+    _require_reports(scope)
     cutoff = utcnow() - timedelta(days=days)
-    rows = await session.exec(
+    query = (
         select(Message.verdict, func.count())
         .where(Message.created_at >= cutoff)
         .group_by(Message.verdict)
     )
+    condition = _reports_condition(scope)
+    if condition is not None:
+        query = query.where(condition)
+    rows = await session.exec(query)
     return [VerdictBreakdown(verdict=verdict, count=total) for verdict, total in rows.all()]
 
 
 @router.get("/domains")
 async def by_domain(
-    _admin: AdminUserDep,
+    scope: DomainScopeDep,
     session: SessionDep,
     days: int = Query(default=7, ge=1, le=90),
 ) -> list[DomainStats]:
     """Per-domain message volume and quarantine counts over the last N days."""
+    _require_reports(scope)
     cutoff = utcnow() - timedelta(days=days)
+    query = select(
+        Domain.uuid,
+        Domain.name,
+        func.count(Message.id),
+        func.sum(case((Message.verdict == "quarantine", 1), else_=0)),
+    ).join(
+        Message,
+        and_(Message.domain_id == Domain.id, Message.created_at >= cutoff),
+        isouter=True,
+    )
+    if not scope.unrestricted:
+        query = query.where(Domain.id.in_(scope.admin_ids))
     rows = await session.exec(
-        select(
-            Domain.uuid,
-            Domain.name,
-            func.count(Message.id),
-            func.sum(case((Message.verdict == "quarantine", 1), else_=0)),
-        )
-        .join(
-            Message,
-            and_(Message.domain_id == Domain.id, Message.created_at >= cutoff),
-            isouter=True,
-        )
-        .group_by(Domain.uuid, Domain.name)
-        .order_by(Domain.name)
+        query.group_by(Domain.uuid, Domain.name).order_by(Domain.name)  # type: ignore[attr-defined]
     )
     return [
         DomainStats(
@@ -188,7 +215,7 @@ async def by_domain(
 
 @router.get("/symbols")
 async def symbol_breakdown(
-    _admin: AdminUserDep,
+    scope: DomainScopeDep,
     session: SessionDep,
     days: int = Query(default=7, ge=1, le=90),
     domain_uuid: UUID | None = None,
@@ -199,6 +226,7 @@ async def symbol_breakdown(
     The verdict-reason breakdown (ROADMAP Phase 2): the symbols that
     matched most often and contributed the most score.
     """
+    _require_reports(scope)
     cutoff = utcnow() - timedelta(days=days)
     query = (
         select(
@@ -209,11 +237,14 @@ async def symbol_breakdown(
         .join(Message, Message.id == MessageScanReport.message_id)
         .where(Message.created_at >= cutoff)
     )
+    condition = _reports_condition(scope)
+    if condition is not None:
+        query = query.where(condition)
     if domain_uuid is not None:
         domain = (
             await session.exec(select(Domain).where(Domain.uuid == domain_uuid))
         ).first()
-        if domain is None:
+        if domain is None or not scope.administrates(domain.id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Domain not found"
             )

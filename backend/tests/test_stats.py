@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from mailguardian.models import Domain, Message
@@ -143,6 +144,114 @@ def test_non_admin_forbidden(client: TestClient) -> None:
     user_token = login(client, "alice@example.org").json()["token"]
 
     assert client.get(f"{API}/summary", headers=auth_headers(user_token)).status_code == 403
+
+
+def _make_domain_user(
+    client: TestClient,
+    admin_token: str,
+    *,
+    email: str,
+    domain_uuid: str,
+    is_domain_admin: bool,
+) -> str:
+    """Create a user, attach them to a domain, return their token."""
+    created = client.post(
+        "/api/v1/users",
+        json={"email": email, "password": PASSWORD},
+        headers=auth_headers(admin_token),
+    ).json()
+    response = client.post(
+        f"/api/v1/domains/{domain_uuid}/members",
+        json={"user_uuid": created["uuid"], "is_admin": is_domain_admin},
+        headers=auth_headers(admin_token),
+    )
+    assert response.status_code == 201, response.text
+    return login(client, email).json()["token"]
+
+
+def test_reports_scoped_to_domain_admins(
+    client: TestClient, run_db: Callable[[SessionFn], Any]
+) -> None:
+    """Reports follow domain administration: admins see their domains,
+    plain members and outsiders get nothing."""
+    admin_token = bootstrap(client)["token"]
+    seed_messages(run_db)
+
+    async def find_domain(session: AsyncSession) -> dict[str, str]:
+        example = (
+            await session.exec(select(Domain).where(Domain.name == "example.org"))
+        ).first()
+        other = (
+            await session.exec(select(Domain).where(Domain.name == "other.example"))
+        ).first()
+        assert example is not None and other is not None
+        return {"example": str(example.uuid), "other": str(other.uuid)}
+
+    uuids = run_db(find_domain)
+
+    dadmin_token = _make_domain_user(
+        client,
+        admin_token,
+        email="dadmin@example.org",
+        domain_uuid=uuids["example"],
+        is_domain_admin=True,
+    )
+    member_token = _make_domain_user(
+        client,
+        admin_token,
+        email="member@example.org",
+        domain_uuid=uuids["example"],
+        is_domain_admin=False,
+    )
+
+    # a plain member gets no Reports at all
+    member_headers = auth_headers(member_token)
+    assert client.get(f"{API}/volumes", headers=member_headers).status_code == 403
+    assert client.get(f"{API}/verdicts", headers=member_headers).status_code == 403
+    assert client.get(f"{API}/domains", headers=member_headers).status_code == 403
+    assert client.get(f"{API}/symbols", headers=member_headers).status_code == 403
+
+    # the domain administrator sees only their domain's mail
+    dadmin_headers = auth_headers(dadmin_token)
+    volumes = client.get(f"{API}/volumes?days=7", headers=dadmin_headers).json()
+    # example.org owns three of the five; the domain-less one is invisible
+    assert sum(p["total"] for p in volumes) == 3
+
+    breakdown = {
+        entry["verdict"]: entry["count"]
+        for entry in client.get(f"{API}/verdicts?days=7", headers=dadmin_headers).json()
+    }
+    assert breakdown == {"deliver": 1, "quarantine": 1, "reject": 1}
+
+    domains = client.get(f"{API}/domains?days=7", headers=dadmin_headers).json()
+    assert [d["domain_name"] for d in domains] == ["example.org"]
+    assert domains[0]["total"] == 3
+
+    symbols = client.get(
+        f"{API}/symbols?days=7&domain_uuid={uuids['example']}", headers=dadmin_headers
+    )
+    assert symbols.status_code == 200
+
+    # a domain they do not administrate reads as missing
+    foreign = client.get(
+        f"{API}/symbols?days=7&domain_uuid={uuids['other']}", headers=dadmin_headers
+    )
+    assert foreign.status_code == 404
+
+
+def test_reports_forbidden_without_membership(client: TestClient) -> None:
+    admin_token = bootstrap(client)["token"]
+    client.post(
+        "/api/v1/users",
+        json={"email": "lonely@example.org", "password": PASSWORD},
+        headers=auth_headers(admin_token),
+    )
+    user_token = login(client, "lonely@example.org").json()["token"]
+
+    assert client.get(f"{API}/volumes", headers=auth_headers(user_token)).status_code == 403
+    # the admin-only dashboard endpoints stay admin-only
+    assert client.get(f"{API}/summary", headers=auth_headers(user_token)).status_code == 403
+    assert client.get(f"{API}/hourly", headers=auth_headers(user_token)).status_code == 403
 
 
 def seed_scan_reports(run_db: SessionFn) -> dict[str, Any]:

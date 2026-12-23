@@ -342,23 +342,133 @@ def test_missing_message_actions_404(
     assert client.get(f"{API}/{uuid.uuid4()}/download", headers=headers).status_code == 404
 
 
-def test_non_admin_forbidden(
+def test_domain_scoped_browsing(
     client: Any,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     run_db: SessionFn,
 ) -> None:
+    """Members browse only their domains' mail; everything else 404s."""
     from tests.test_auth import PASSWORD
 
     _, _, token, _ = setup_env(client, tmp_path, monkeypatch, run_db)
+    headers = auth_headers(token)
+
+    # two domains; the member belongs to alpha, the domain admin to alpha
+    alpha_uuid = client.post(
+        "/api/v1/domains", json={"name": "alpha.example"}, headers=headers
+    ).json()["uuid"]
+    beta_uuid = client.post(
+        "/api/v1/domains", json={"name": "beta.example"}, headers=headers
+    ).json()["uuid"]
+
+    def attach(email: str, domain_uuid: str, is_admin: bool) -> str:
+        created = client.post(
+            "/api/v1/users",
+            json={"email": email, "password": PASSWORD},
+            headers=headers,
+        ).json()
+        client.post(
+            f"/api/v1/domains/{domain_uuid}/members",
+            json={"user_uuid": created["uuid"], "is_admin": is_admin},
+            headers=headers,
+        )
+        return login(client, email).json()["token"]
+
+    member_token = attach("member@alpha.example", alpha_uuid, False)
+    member_headers = auth_headers(member_token)
+
+    settings = Settings(
+        _env_file=None,
+        message_store_dir=str(tmp_path / "store"),
+        sendmail_path=str(tmp_path / "sendmail"),
+    )
+
+    async def seed(session: AsyncSession) -> dict[str, str]:
+        alpha = await ingestion.register_message(
+            session,
+            settings=settings,
+            sender="someone@alpha.example",
+            recipients=["postmaster@alpha.example"],
+            client_ip=None,
+            client_hostname=None,
+            headers=[("Subject", "Alpha mail")],
+            raw=RAW_DELIVERED,
+            result=scan_result("no action"),
+            queue_id=None,
+        )
+        beta = await ingestion.register_message(
+            session,
+            settings=settings,
+            sender="someone@beta.example",
+            recipients=["postmaster@beta.example"],
+            client_ip=None,
+            client_hostname=None,
+            headers=[("Subject", "Beta mail")],
+            raw=RAW_DELIVERED,
+            result=scan_result("no action"),
+            queue_id=None,
+        )
+        return {"alpha": str(alpha.uuid), "beta": str(beta.uuid)}
+
+    ids = run_db(seed)
+
+    # the member sees alpha's mail only — beta's is invisible
+    page = client.get(API, headers=member_headers).json()
+    assert page["total"] == 1
+    assert page["items"][0]["uuid"] == ids["alpha"]
+
+    assert client.get(f"{API}/{ids['beta']}", headers=member_headers).status_code == 404
+    assert (
+        client.get(f"{API}?domain_uuid={beta_uuid}", headers=member_headers).status_code
+        == 404
+    )
+
+    # acting on a foreign message also reads as missing
+    assert (
+        client.post(f"{API}/{ids['beta']}/mark-ham", headers=member_headers).status_code
+        == 404
+    )
+
+    # a user without any domain sees an empty page, not a forbidden one
     client.post(
         "/api/v1/users",
-        json={"email": "alice@example.org", "password": PASSWORD},
-        headers=auth_headers(token),
+        json={"email": "lonely@example.org", "password": PASSWORD},
+        headers=headers,
     )
-    user_token = login(client, "alice@example.org").json()["token"]
+    lonely_token = login(client, "lonely@example.org").json()["token"]
+    empty = client.get(API, headers=auth_headers(lonely_token)).json()
+    assert empty == {"items": [], "total": 0, "limit": 50, "offset": 0}
 
-    assert client.get(API, headers=auth_headers(user_token)).status_code == 403
+    # search now also matches recipients and queue ids (for the palette)
+    async def with_queue_id(session: AsyncSession) -> None:
+        message = (
+            await session.exec(select(Message).where(Message.uuid == uuid.UUID(ids["alpha"])))
+        ).first()
+        assert message is not None
+        message.postfix_queue_id = "A17FD29C55"
+        session.add(message)
+
+    run_db(with_queue_id)
+    admin_headers = auth_headers(token)
+    by_queue = client.get(f"{API}?search=A17FD29C55", headers=admin_headers).json()
+    assert by_queue["total"] == 1
+    assert by_queue["items"][0]["uuid"] == ids["alpha"]
+    by_recipient = client.get(
+        f"{API}?search=postmaster@beta", headers=admin_headers
+    ).json()
+    assert by_recipient["total"] == 1
+    assert by_recipient["items"][0]["uuid"] == ids["beta"]
+
+    # bulk delete removes what is in scope and reports the rest missing
+    assert (
+        client.post(
+            f"{API}/bulk-delete",
+            json={"uuids": [ids["alpha"], ids["beta"]]},
+            headers=member_headers,
+        ).json()
+        == {"deleted": [ids["alpha"]], "missing": [ids["beta"]]}
+    )
 
 
 def test_bulk_delete_removes_records_and_files(

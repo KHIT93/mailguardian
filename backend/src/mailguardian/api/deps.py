@@ -6,6 +6,7 @@ authentication stays native FastAPI on top of ``SessionDep``.
 """
 
 from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -14,7 +15,7 @@ from redis.asyncio import Redis
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from mailguardian.models import User, UserSession
+from mailguardian.models import User, UserDomain, UserSession
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_token
 from mailguardian.services.rspamd import RspamdClient
@@ -23,6 +24,37 @@ from mailguardian.utils import utcnow
 bearer_scheme = HTTPBearer(auto_error=False)
 
 SessionDep = Annotated[AsyncSession, Depends(CoreContainer.db_session)]
+
+
+@dataclass
+class DomainScope:
+    """The domains a signed-in user may see and act on (GLOSSARY: Domain).
+
+    Global admins are unrestricted. Everyone else is limited to the
+    domains they belong to, with the subset they administrate —
+    browsing follows membership, Reports follow domain administration.
+    """
+
+    unrestricted: bool = False
+    member_ids: set[int] = field(default_factory=set)
+    admin_ids: set[int] = field(default_factory=set)
+
+    @property
+    def can_view_reports(self) -> bool:
+        """Reports are for global and domain administrators."""
+        return self.unrestricted or bool(self.admin_ids)
+
+    def allows(self, domain_id: int | None) -> bool:
+        """Whether the user may see records belonging to this domain.
+
+        Records without a domain stay admin-only: ``None`` is never a
+        member's domain.
+        """
+        return self.unrestricted or domain_id in self.member_ids
+
+    def administrates(self, domain_id: int | None) -> bool:
+        """Whether the user may change policy for this domain."""
+        return self.unrestricted or domain_id in self.admin_ids
 
 
 async def get_rspamd_client() -> AsyncIterator[RspamdClient]:
@@ -98,6 +130,22 @@ async def get_current_user(
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+async def get_domain_scope(user: CurrentUserDep, session: SessionDep) -> DomainScope:
+    """Resolve the user's domain access from their memberships."""
+    if user.is_admin:
+        return DomainScope(unrestricted=True)
+    rows = (
+        await session.exec(select(UserDomain).where(UserDomain.user_id == user.id))
+    ).all()
+    return DomainScope(
+        member_ids={row.domain_id for row in rows},
+        admin_ids={row.domain_id for row in rows if row.is_admin},
+    )
+
+
+DomainScopeDep = Annotated[DomainScope, Depends(get_domain_scope)]
 
 
 async def get_current_admin(user: CurrentUserDep) -> User:
