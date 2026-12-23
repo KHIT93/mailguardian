@@ -1,5 +1,3 @@
-import type { UserRead } from './api'
-
 export interface MessageRead {
   uuid: string
   received_at: string
@@ -232,4 +230,3 @@ export interface SymbolStats {
   total_score: number
 }
 
-export type { UserRead }

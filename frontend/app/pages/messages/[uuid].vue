@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MessageDetail, MessagePreview, MessageRead } from '~/types/api'
+import type { BadgeColor } from '~/types/ui'
 
 const route = useRoute()
 const toast = useToast()
@@ -18,7 +19,7 @@ const { data: preview } = await useAsyncData<MessagePreview>(
 
 const message = computed(() => detail.value?.message)
 
-const verdictColor: Record<string, string> = {
+const verdictColor: Record<string, BadgeColor> = {
   deliver: 'success',
   add_header: 'info',
   quarantine: 'warning',

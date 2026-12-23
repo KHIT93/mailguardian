@@ -1,5 +1,5 @@
 import { watch } from 'vue'
-import type { Ref } from 'vue'
+import type { WatchSource } from 'vue'
 
 /**
  * A debounced `watch` — the subset of VueUse's `watchDebounced` this
@@ -11,8 +11,8 @@ import type { Ref } from 'vue'
  * composable is auto-imported by Nuxt, so pages can keep the familiar
  * `watchDebounced(source, cb, { debounce })` call shape.
  */
-export function watchDebounced<T>(
-  source: Ref<T> | Ref<T[]> | (() => T) | (() => T[]),
+export function watchDebounced(
+  source: WatchSource | WatchSource[],
   callback: () => void,
   options: { debounce?: number } = {},
 ) {

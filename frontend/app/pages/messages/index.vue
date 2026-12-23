@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MessagePage } from '~/types/api'
+import type { BadgeColor } from '~/types/ui'
 
 useHead({ title: 'Messages — MailGuardian' })
 
@@ -31,7 +32,7 @@ const loading = computed(() => pending.value || status.value === 'idle')
 
 watchDebounced(search, () => (offset.value = 0), { debounce: 300 })
 
-const verdictColor: Record<string, string> = {
+const verdictColor: Record<string, BadgeColor> = {
   deliver: 'success',
   add_header: 'info',
   quarantine: 'warning',

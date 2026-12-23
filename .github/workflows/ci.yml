@@ -54,7 +54,7 @@ jobs:
         run: uv run pytest
 
   frontend:
-    name: Frontend (build)
+    name: Frontend (typecheck, build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -70,6 +70,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
 
       - name: Build
         run: npm run build

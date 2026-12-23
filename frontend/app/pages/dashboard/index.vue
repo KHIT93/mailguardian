@@ -70,6 +70,19 @@ const volumeMax = computed(() =>
   Math.max(1, ...(volumes.value || []).map(p => p.total)),
 )
 
+// First/last bucket labels for the chart axes. Indexing is unchecked in
+// templates (noUncheckedIndexedAccess), so read the ends here.
+const hourlyFirst = computed(() => hourly.value?.[0]?.hour ?? '')
+const hourlyLast = computed(() => {
+  const points = hourly.value ?? []
+  return points[points.length - 1]?.hour ?? ''
+})
+const volumesFirst = computed(() => volumes.value?.[0]?.date ?? '')
+const volumesLast = computed(() => {
+  const points = volumes.value ?? []
+  return points[points.length - 1]?.date ?? ''
+})
+
 function fmtDate(value: string) {
   return new Date(value).toLocaleString()
 }
@@ -206,8 +219,8 @@ async function deleteEntry() {
           />
         </div>
         <div class="flex justify-between text-xs text-muted mt-2">
-          <span>{{ hourly?.length ? fmtHour(hourly[0].hour) : '' }}</span>
-          <span>{{ hourly?.length ? fmtHour(hourly[hourly.length - 1].hour) : '' }}</span>
+          <span>{{ hourlyFirst ? fmtHour(hourlyFirst) : '' }}</span>
+          <span>{{ hourlyLast ? fmtHour(hourlyLast) : '' }}</span>
         </div>
       </UCard>
 
@@ -229,8 +242,8 @@ async function deleteEntry() {
           </div>
         </div>
         <div class="flex justify-between text-xs text-muted mt-2">
-          <span>{{ volumes?.length ? volumes[0].date : '' }}</span>
-          <span>{{ volumes?.length ? volumes[volumes.length - 1].date : '' }}</span>
+          <span>{{ volumesFirst }}</span>
+          <span>{{ volumesLast }}</span>
         </div>
       </UCard>
     </div>

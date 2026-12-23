@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AuditLogRead } from '~/types/api'
+import type { BadgeColor } from '~/types/ui'
 
 useHead({ title: 'Audit log — MailGuardian' })
 
@@ -34,7 +35,7 @@ function fmtDate(value: string) {
   return new Date(value).toLocaleString()
 }
 
-function badgeColor(entry: AuditLogRead): string {
+function badgeColor(entry: AuditLogRead): BadgeColor {
   if (entry.action === 'auth.lockout' || entry.action.endsWith('_failed')) return 'error'
   if (entry.action.startsWith('auth.login') || entry.action.startsWith('auth.passkey_login')) {
     return 'success'

@@ -9,6 +9,7 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
+    "typecheck": "nuxt typecheck",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
@@ -18,6 +19,8 @@
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@iconify-json/lucide": "^1.0.0"
+    "@iconify-json/lucide": "^1.0.0",
+    "typescript": "^6.0.3",
+    "vue-tsc": "^3.4.4"
   }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TransportPage } from '~/types/api'
+import type { BadgeColor } from '~/types/ui'
 
 useHead({ title: 'Transport log — MailGuardian' })
 
@@ -32,7 +33,7 @@ function fmtDate(value: string) {
   return new Date(value).toLocaleString()
 }
 
-function eventColor(name: string): string {
+function eventColor(name: string): BadgeColor {
   if (['bounced', 'deferred', 'reject'].some(w => name.includes(w))) return 'error'
   if (['released', 'sent', 'delivered'].some(w => name.includes(w))) return 'success'
   return 'neutral'
