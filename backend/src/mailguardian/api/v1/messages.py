@@ -109,15 +109,20 @@ async def list_messages(
     received_from: datetime | None = None,
     received_to: datetime | None = None,
     released: bool | None = None,
+    sort: str = Query(default="received_at", pattern="^(received_at|score)$"),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> MessagePage:
-    """Browse registered messages, newest first.
+    """Browse registered messages.
 
     Global admins see everything; members see their domains' mail.
+    Server-side sorting by received time or score (unscanned last).
     """
+    sort_column = Message.received_at if sort == "received_at" else Message.score
+    direction = sort_column.desc() if order == "desc" else sort_column.asc()
     query = select(Message).order_by(  # type: ignore[attr-defined]
-        Message.received_at.desc(), Message.id.desc()
+        direction.nulls_last(), Message.id.desc()
     )
     count_query = select(func.count()).select_from(Message)
     domain_id: int | None = None

@@ -6,6 +6,9 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+# Intermediate artifact of `npm run generate:api` (the generated
+# TypeScript under frontend/app/lib/client is what gets committed).
+backend/openapi.json
 
 # --- Node / frontend ---
 node_modules/

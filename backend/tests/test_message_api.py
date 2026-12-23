@@ -447,6 +447,7 @@ def test_domain_scoped_browsing(
         ).first()
         assert message is not None
         message.postfix_queue_id = "A17FD29C55"
+        message.score = None  # unscanned: sorting keeps these last
         session.add(message)
 
     run_db(with_queue_id)
@@ -459,6 +460,15 @@ def test_domain_scoped_browsing(
     ).json()
     assert by_recipient["total"] == 1
     assert by_recipient["items"][0]["uuid"] == ids["beta"]
+
+    # server-side sorting: highest score first, unscanned (null) last
+    by_score = client.get(
+        f"{API}?sort=score&order=desc&limit={len(ids) + 2}", headers=admin_headers
+    ).json()
+    scores = [m["score"] for m in by_score["items"]]
+    ranked = [s for s in scores if s is not None]
+    assert ranked == sorted(ranked, reverse=True)
+    assert scores[-1] is None
 
     # bulk delete removes what is in scope and reports the rest missing
     assert (

@@ -11,7 +11,8 @@ from that_depends import container_context
 from mailguardian.models import User
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_password
-from mailguardian.services import policy
+from mailguardian.services import policy, seed
+from mailguardian.services.seed import DEMO_PASSWORD
 
 app = typer.Typer(help="MailGuardian management CLI", no_args_is_help=True)
 
@@ -89,6 +90,36 @@ def policy_sync() -> None:
             typer.echo(
                 f"Synced {summary['fields']} entries across {summary['hashes']} maps"
             )
+
+    asyncio.run(_run())
+
+
+@app.command("seed-demo")
+def seed_demo(
+    messages: int = typer.Option(
+        10_000, min=0, max=200_000, help="How many demo messages to register"
+    ),
+) -> None:
+    """Seed demo traffic with awkward cases (development databases only).
+
+    Domains, demo users, allow/block entries and messages — long
+    subjects, empty senders, lookalike domains, unicode, released
+    quarantine, learned marks — with stored EML files for the awkward
+    subset so preview and detail views are real.
+    """
+
+    async def _run() -> None:
+        async with container_context(CoreContainer):
+            session = await CoreContainer.db_session()
+            settings = await CoreContainer.settings()
+            summary = await seed.seed_demo_data(
+                session, settings, messages=messages
+            )
+        typer.echo(
+            f"Seeded {summary.messages} messages ({summary.stored} stored), "
+            f"{summary.domains} domains, {summary.users} new users. "
+            f"Demo sign-in: admin@demo.example / {DEMO_PASSWORD}"
+        )
 
     asyncio.run(_run())
 
