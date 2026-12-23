@@ -32,17 +32,17 @@ const { data, error, pending, status } = await useAsyncData<LearnStatsRead>(
 
       <template v-else-if="data">
         <span class="text-sm">
-          <span class="font-semibold font-mono">{{ data.learned_total }}</span>
+          <span class="font-semibold tabular-nums">{{ data.learned_total }}</span>
           <span class="text-muted"> learned</span>
         </span>
         <span class="text-sm">
-          <span class="font-semibold font-mono text-error">
+          <span class="font-semibold text-error tabular-nums">
             {{ data.spam_revision ?? '—' }}
           </span>
           <span class="text-muted"> spam</span>
         </span>
         <span class="text-sm">
-          <span class="font-semibold font-mono text-success">
+          <span class="font-semibold text-success tabular-nums">
             {{ data.ham_revision ?? '—' }}
           </span>
           <span class="text-muted"> ham</span>

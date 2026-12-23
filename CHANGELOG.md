@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The console speaks one verdict language (#251): a shared `VerdictBadge`
+  (plain words — Delivered, Marked as spam, Quarantined, Rejected — plus
+  icon and color, never color alone) and `verdictLabel()` helper replace
+  every per-page verdict mapping; the filters, breakdowns and chart
+  legends use the same words, and chart colors follow the same palette
+  (neutral for clean mail, amber/violet/red for the exceptions). The
+  theme is set in `app.config.ts` — primary blue, secondary violet,
+  success green, warning amber, error red, neutral slate — with a
+  light/dark toggle in the header. Typography is self-hosted and fully
+  offline: Atkinson Hyperlegible Next for prose and its Mono sibling for
+  queue IDs, IPs and headers (bundled via fontsource, no network at
+  runtime); plain numbers use tabular figures instead of mono.
+
 - The reporting system MailGuardian is owed (#236): a Reports page with
   a 7/30/90-day window over the Phase 0 statistics endpoints —
   volumes over time (daily bars stacked by Verdict), Verdict

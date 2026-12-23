@@ -16,6 +16,12 @@ if (token.value) {
     if (me.value) user.value = me.value.user
   })
 }
+
+const colorMode = useColorMode()
+
+function toggleColorMode() {
+  colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
+}
 </script>
 
 <template>
@@ -88,6 +94,17 @@ if (token.value) {
           </UButton>
           <template v-if="token">
             <span class="text-muted text-sm hidden sm:inline mx-2">{{ user?.email }}</span>
+            <UTooltip text="Toggle theme">
+              <UButton
+                variant="ghost"
+                color="neutral"
+                aria-label="Toggle light or dark theme"
+                @click="toggleColorMode"
+              >
+                <UIcon name="i-lucide-moon" class="dark:hidden" />
+                <UIcon name="i-lucide-sun" class="hidden dark:block" />
+              </UButton>
+            </UTooltip>
             <UButton
               variant="ghost"
               color="neutral"

@@ -48,15 +48,13 @@ const symbolMax = computed(() =>
   Math.max(1, ...(symbols.value || []).map(s => s.count)),
 )
 
-const verdictColor: Record<string, string> = {
-  deliver: 'bg-success',
-  add_header: 'bg-info',
-  quarantine: 'bg-warning',
+// Bar colors follow the verdict language (#251): neutral for clean mail,
+// amber/violet/red for the exceptions.
+const verdictBarColor: Record<string, string> = {
+  deliver: 'bg-neutral',
+  add_header: 'bg-warning',
+  quarantine: 'bg-secondary',
   reject: 'bg-error',
-}
-
-function verdictLabel(verdict: string | null) {
-  return verdict || 'unscanned'
 }
 
 function fmtDate(value: string) {
@@ -97,16 +95,16 @@ function fmtDate(value: string) {
             :title="`${point.date}: ${point.total} — ${point.quarantine} quarantined, ${point.reject} rejected, ${point.add_header} flagged, ${point.deliver} delivered`"
           >
             <div class="bg-error" :style="{ height: `${(point.reject / Math.max(1, point.total)) * 100}%` }" />
-            <div class="bg-warning" :style="{ height: `${(point.quarantine / Math.max(1, point.total)) * 100}%` }" />
-            <div class="bg-info" :style="{ height: `${(point.add_header / Math.max(1, point.total)) * 100}%` }" />
-            <div class="bg-success flex-1" />
+            <div class="bg-secondary" :style="{ height: `${(point.quarantine / Math.max(1, point.total)) * 100}%` }" />
+            <div class="bg-warning" :style="{ height: `${(point.add_header / Math.max(1, point.total)) * 100}%` }" />
+            <div class="bg-neutral flex-1" />
           </div>
         </div>
         <div class="flex flex-wrap gap-4 text-xs text-muted">
-          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-success inline-block" /> deliver</span>
-          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-info inline-block" /> add header</span>
-          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-warning inline-block" /> quarantine</span>
-          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-error inline-block" /> reject</span>
+          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-neutral inline-block" /> Delivered</span>
+          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-warning inline-block" /> Marked as spam</span>
+          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-secondary inline-block" /> Quarantined</span>
+          <span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-error inline-block" /> Rejected</span>
         </div>
       </div>
     </UCard>
@@ -124,14 +122,14 @@ function fmtDate(value: string) {
           <div v-for="entry in verdicts || []" :key="entry.verdict || 'null'">
             <div class="flex items-center justify-between text-sm mb-1">
               <span>{{ verdictLabel(entry.verdict) }}</span>
-              <span class="text-muted font-mono">
+              <span class="text-muted tabular-nums">
                 {{ entry.count }} ({{ ((entry.count / verdictTotal) * 100).toFixed(1) }}%)
               </span>
             </div>
             <div class="h-2.5 rounded-full bg-default overflow-hidden">
               <div
                 class="h-full rounded-full"
-                :class="verdictColor[entry.verdict || ''] || 'bg-neutral'"
+                :class="verdictBarColor[entry.verdict || ''] || 'bg-neutral'"
                 :style="{ width: `${(entry.count / verdictTotal) * 100}%` }"
               />
             </div>
@@ -162,11 +160,11 @@ function fmtDate(value: string) {
               </div>
             </div>
             <code class="text-sm flex-1 truncate">{{ entry.symbol }}</code>
-            <span class="text-sm text-muted font-mono">{{ entry.count }}×</span>
+            <span class="text-sm text-muted tabular-nums">{{ entry.count }}×</span>
             <UBadge
               :color="entry.total_score >= 0 ? 'error' : 'success'"
               variant="subtle"
-              class="font-mono"
+              class="tabular-nums"
             >
               {{ entry.total_score >= 0 ? '+' : '' }}{{ entry.total_score.toFixed(1) }}
             </UBadge>
@@ -193,7 +191,7 @@ function fmtDate(value: string) {
           <div class="col-span-6 sm:col-span-5 text-sm truncate">
             {{ domain.domain_name }}
           </div>
-          <div class="col-span-3 sm:col-span-3 text-sm text-muted text-right font-mono">
+          <div class="col-span-3 sm:col-span-3 text-sm text-muted text-right tabular-nums">
             {{ domain.total }} messages
           </div>
           <div class="col-span-3 sm:col-span-3 text-right">

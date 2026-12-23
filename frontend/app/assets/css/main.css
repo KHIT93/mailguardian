@@ -1,2 +1,15 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/* Self-hosted variable fonts (#251): Atkinson Hyperlegible Next for prose
+   (clear l/I/1 and 0/O — useful for lookalike domains), its Mono sibling
+   for queue IDs, IPs and headers. Bundled via fontsource, no network. */
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
+
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui,
+    sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, SFMono-Regular,
+    monospace;
+}

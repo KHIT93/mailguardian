@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { MessageDetail, MessagePreview, MessageRead } from '~/types/api'
-import type { BadgeColor } from '~/types/ui'
 
 const route = useRoute()
 const toast = useToast()
@@ -18,13 +17,6 @@ const { data: preview } = await useAsyncData<MessagePreview>(
 )
 
 const message = computed(() => detail.value?.message)
-
-const verdictColor: Record<string, BadgeColor> = {
-  deliver: 'success',
-  add_header: 'info',
-  quarantine: 'warning',
-  reject: 'error',
-}
 
 const busy = ref(false)
 
@@ -81,13 +73,7 @@ const headersOpen = ref(false)
       <h1 class="text-xl font-bold flex-1 truncate">
         {{ message.subject || '(no subject)' }}
       </h1>
-      <UBadge
-        :color="verdictColor[message.verdict || ''] || 'neutral'"
-        variant="subtle"
-        size="lg"
-      >
-        {{ message.verdict || 'pending' }}
-      </UBadge>
+      <VerdictBadge :verdict="message.verdict" size="lg" />
     </div>
 
     <!-- Actions -->
@@ -146,7 +132,7 @@ const headersOpen = ref(false)
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">From</p>
         <p class="truncate">{{ message.sender || '—' }}</p>
-        <p class="text-xs text-muted truncate mt-1">{{ message.client_ip || '' }}</p>
+        <p class="text-xs text-muted truncate mt-1 font-mono">{{ message.client_ip || '' }}</p>
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">To</p>
@@ -155,11 +141,13 @@ const headersOpen = ref(false)
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">Received</p>
         <p>{{ fmtDate(message.received_at) }}</p>
-        <p class="text-xs text-muted mt-1">Queue {{ message.postfix_queue_id || '—' }}</p>
+        <p class="text-xs text-muted mt-1">
+          Queue <span class="font-mono">{{ message.postfix_queue_id || '—' }}</span>
+        </p>
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">Score</p>
-        <p>{{ message.score !== null ? message.score.toFixed(1) : '—' }}</p>
+        <p class="tabular-nums">{{ message.score !== null ? message.score.toFixed(1) : '—' }}</p>
         <div class="flex flex-wrap gap-1 mt-1">
           <UBadge v-if="message.scanned" color="neutral" variant="subtle">scanned</UBadge>
           <UBadge v-if="message.allow_listed" color="success" variant="subtle">allow-listed</UBadge>
@@ -246,7 +234,7 @@ const headersOpen = ref(false)
       <div v-if="headersOpen" class="rounded-lg border border-default divide-y divide-default">
         <div v-for="header in detail?.headers" :key="header.position" class="px-4 py-2">
           <span class="font-semibold text-sm">{{ header.name }}:</span>
-          <span class="text-sm text-muted break-all">{{ header.value }}</span>
+          <span class="text-sm text-muted break-all font-mono">{{ header.value }}</span>
         </div>
       </div>
     </section>

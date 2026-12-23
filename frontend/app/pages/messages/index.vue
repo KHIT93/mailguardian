@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { MessagePage } from '~/types/api'
-import type { BadgeColor } from '~/types/ui'
 
 useHead({ title: 'Messages — MailGuardian' })
 
@@ -32,13 +31,6 @@ const loading = computed(() => pending.value || status.value === 'idle')
 
 watchDebounced(search, () => (offset.value = 0), { debounce: 300 })
 
-const verdictColor: Record<string, BadgeColor> = {
-  deliver: 'success',
-  add_header: 'info',
-  quarantine: 'warning',
-  reject: 'error',
-}
-
 function fmtDate(value: string) {
   return new Date(value).toLocaleString()
 }
@@ -61,10 +53,10 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
         v-model="verdict"
         :items="[
           { label: 'All verdicts', value: 'all' },
-          { label: 'Deliver', value: 'deliver' },
-          { label: 'Add header', value: 'add_header' },
-          { label: 'Quarantine', value: 'quarantine' },
-          { label: 'Reject', value: 'reject' },
+          { label: 'Delivered', value: 'deliver' },
+          { label: 'Marked as spam', value: 'add_header' },
+          { label: 'Quarantined', value: 'quarantine' },
+          { label: 'Rejected', value: 'reject' },
         ]"
         class="w-44"
         @update:model-value="offset = 0"
@@ -106,13 +98,23 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
           <div class="col-span-3 text-sm text-muted truncate">{{ fmtDate(m.received_at) }}</div>
           <div class="col-span-3 text-sm truncate">{{ m.sender }}</div>
           <div class="col-span-3 text-sm truncate">{{ m.subject || '—' }}</div>
-          <div class="col-span-2">
+          <div class="col-span-2 flex items-center gap-1">
+            <VerdictBadge :verdict="m.verdict" />
             <UBadge
-              :color="verdictColor[m.verdict || ''] || 'neutral'"
+              v-if="m.allow_listed"
+              color="success"
               variant="subtle"
-              :icon="m.allow_listed ? 'i-lucide-check' : (m.block_listed ? 'i-lucide-ban' : undefined)"
+              icon="i-lucide-check"
             >
-              {{ m.verdict || 'pending' }}
+              allow-listed
+            </UBadge>
+            <UBadge
+              v-if="m.block_listed"
+              color="error"
+              variant="subtle"
+              icon="i-lucide-ban"
+            >
+              block-listed
             </UBadge>
             <UBadge
               v-if="m.learned"
@@ -123,7 +125,7 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
               learned {{ m.learned }}
             </UBadge>
           </div>
-          <div class="col-span-1 text-sm text-right text-muted">
+          <div class="col-span-1 text-sm text-right text-muted tabular-nums">
             {{ m.score !== null && m.score !== undefined ? m.score.toFixed(1) : '—' }}
           </div>
         </NuxtLink>

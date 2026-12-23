@@ -163,7 +163,7 @@ async function deleteEntry() {
             {{ service.up === true ? 'up' : service.up === false ? 'down' : 'unknown' }}
           </UBadge>
         </div>
-        <p class="text-xs text-muted mt-2 truncate font-mono">
+        <p class="text-xs text-muted mt-2 truncate">
           {{ service.version || service.detail || '—' }}
         </p>
       </UCard>
@@ -176,25 +176,25 @@ async function deleteEntry() {
         <div class="flex gap-4">
           <span v-for="(value, key) in system?.load || {}" :key="key" class="text-sm">
             <span class="text-muted">{{ key }}m</span>
-            <span class="font-mono font-semibold ml-1">{{ value.toFixed(2) }}</span>
+            <span class="font-semibold tabular-nums ml-1">{{ value.toFixed(2) }}</span>
           </span>
         </div>
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-2">Messages today</p>
-        <p class="text-2xl font-bold font-mono">{{ summary?.messages_today ?? '—' }}</p>
+        <p class="text-2xl font-bold tabular-nums">{{ summary?.messages_today ?? '—' }}</p>
         <p class="text-xs text-muted mt-1">{{ summary?.messages_total ?? 0 }} total</p>
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-2">Quarantined today</p>
-        <p class="text-2xl font-bold font-mono text-warning">
+        <p class="text-2xl font-bold text-warning tabular-nums">
           {{ summary?.quarantined_today ?? '—' }}
         </p>
         <p class="text-xs text-muted mt-1">{{ summary?.quarantined_total ?? 0 }} total</p>
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-2">Blocked today</p>
-        <p class="text-2xl font-bold font-mono text-error">
+        <p class="text-2xl font-bold text-error tabular-nums">
           {{ summary?.block_listed_total ?? '—' }}
         </p>
         <p class="text-xs text-muted mt-1">
