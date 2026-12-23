@@ -17,13 +17,16 @@
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@nuxt/ui": "^4.13.3",
+    "@simplewebauthn/browser": "^14.2.0",
     "nuxt": "^4.7.1",
+    "qrcode": "^1.5.4",
     "tailwindcss": "^4.0.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
     "@iconify-json/lucide": "^1.0.0",
+    "@types/qrcode": "^1.5.6",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.4.4"
   }

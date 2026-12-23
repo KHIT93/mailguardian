@@ -9,6 +9,12 @@ from pydantic import BaseModel, EmailStr, Field
 from mailguardian.schemas.user import UserRead
 
 
+class FirstRunStatus(BaseModel):
+    """Whether the console still needs its first administrator."""
+
+    needs_bootstrap: bool
+
+
 class BootstrapRequest(BaseModel):
     """First-run setup: create the initial administrator."""
 

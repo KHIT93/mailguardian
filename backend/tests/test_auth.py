@@ -46,6 +46,17 @@ def enable_totp(client: TestClient, token: str) -> tuple[str, list[str]]:
     return secret, codes
 
 
+def test_first_run_flag_flips_once_an_admin_exists(client: TestClient) -> None:
+    fresh = client.get(f"{API}/first-run")
+    assert fresh.status_code == 200
+    assert fresh.json() == {"needs_bootstrap": True}
+
+    bootstrap(client)
+
+    after = client.get(f"{API}/first-run")
+    assert after.json() == {"needs_bootstrap": False}
+
+
 def test_bootstrap_creates_first_admin_once(client: TestClient) -> None:
     body = bootstrap(client)
     assert body["user"]["is_admin"] is True

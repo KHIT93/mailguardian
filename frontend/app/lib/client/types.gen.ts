@@ -260,6 +260,18 @@ export type DomainUpdate = {
 };
 
 /**
+ * FirstRunStatus
+ *
+ * Whether the console still needs its first administrator.
+ */
+export type FirstRunStatus = {
+    /**
+     * Needs Bootstrap
+     */
+    needs_bootstrap: boolean;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -1537,6 +1549,22 @@ export type ListAuditLogApiV1AuditLogGetResponses = {
 };
 
 export type ListAuditLogApiV1AuditLogGetResponse = ListAuditLogApiV1AuditLogGetResponses[keyof ListAuditLogApiV1AuditLogGetResponses];
+
+export type FirstRunApiV1AuthFirstRunGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/first-run';
+};
+
+export type FirstRunApiV1AuthFirstRunGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: FirstRunStatus;
+};
+
+export type FirstRunApiV1AuthFirstRunGetResponse = FirstRunApiV1AuthFirstRunGetResponses[keyof FirstRunApiV1AuthFirstRunGetResponses];
 
 export type BootstrapApiV1AuthBootstrapPostData = {
     body: BootstrapRequest;

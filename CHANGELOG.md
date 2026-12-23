@@ -6,8 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Layouts actually apply now: `app.vue` never wrapped `NuxtPage` in
+  `NuxtLayout`, so every page rendered bare — the dashboard shell,
+  sign-in frame and the old header alike. Found while testing the
+  account security screens against a fresh install.
+
 ### Changed
 
+- The sign-in and account security screens are complete (#254): the
+  sign-in page offers passkey sign-in and a first-run screen that
+  creates the initial administrator when the console is still empty
+  (new public `GET /api/v1/auth/first-run`); the TOTP step uses a
+  six-box `UPinInput` (number pad + one-time-code autofill) with a
+  recovery-code fallback that never reveals whether an account exists.
+  The Account page grew the security section: authenticator enrollment
+  with a self-hosted QR code (verified end-to-end), removal with a
+  code check, recovery codes shown exactly once (enrollment and
+  regeneration both), and passkey management — with an honest
+  explanation that passkeys need HTTPS and a real hostname, so they
+  cannot work over plain HTTP or a raw IP address.
 - The console's shared patterns are in place (#253): one `DataTable`
   wrapper (UTable, server-side sorting, filtering and paging — the
   messages endpoint gained `sort`/`order`), filters and page stored in

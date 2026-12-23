@@ -38,6 +38,7 @@ from mailguardian.models import (
 )
 from mailguardian.schemas.auth import (
     BootstrapRequest,
+    FirstRunStatus,
     LoginRequest,
     MeResponse,
     PasskeyFinishRequest,
@@ -91,6 +92,17 @@ async def _issue_session(
 async def _user_count(session: SessionDep) -> int:
     result = await session.exec(select(func.count()).select_from(User))
     return result.one()
+
+
+@router.get("/first-run")
+async def first_run(session: SessionDep) -> FirstRunStatus:
+    """Whether the console still needs its first administrator.
+
+    Public on purpose: the sign-in page needs to know whether to offer
+    the first-run screen, and revealing *that no admin exists yet* is
+    safe — it is the bootstrap state every fresh install is in.
+    """
+    return FirstRunStatus(needs_bootstrap=await _user_count(session) == 0)
 
 
 @router.post("/bootstrap", status_code=status.HTTP_201_CREATED)

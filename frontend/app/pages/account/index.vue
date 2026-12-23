@@ -1,11 +1,26 @@
 <script setup lang="ts">
-// Account page (#252): identity, password change and memberships.
-// The full security screens (TOTP, passkeys, recovery codes) are #254.
+// Account (#254): identity, password, and the security screens —
+// authenticator (TOTP) with QR enrollment, recovery codes shown once,
+// and passkey management, with an honest explanation of when passkeys
+// cannot work on this origin.
+
+import { startRegistration } from '@simplewebauthn/browser'
+import QRCode from 'qrcode'
+import {
+  deletePasskeyApiV1AuthPasskeysCredentialUuidDelete,
+  listPasskeysApiV1AuthPasskeysGet,
+  passkeyRegisterBeginApiV1AuthPasskeysRegisterBeginPost,
+  passkeyRegisterFinishApiV1AuthPasskeysRegisterFinishPost,
+  regenerateRecoveryCodesApiV1AuthRecoveryCodesPost,
+  totpDisableApiV1AuthTotpDisablePost,
+  totpRegisterApiV1AuthTotpRegisterPost,
+  totpVerifyApiV1AuthTotpVerifyPost,
+} from '~/lib/client/sdk.gen'
 
 useHead({ title: 'Account — MailGuardian' })
 
-const { user, domains, fetchMe, logout } = useAuth()
 const toast = useToast()
+const { user, domains, fetchMe, logout } = useAuth()
 
 // --- profile --------------------------------------------------------------
 const name = ref('')
@@ -53,6 +68,190 @@ async function changePassword() {
     savingPassword.value = false
   }
 }
+
+// --- TOTP ------------------------------------------------------------------
+const totpEnrolling = ref(false)
+const totpSecret = ref('')
+const totpUri = ref('')
+const totpQr = ref('')
+const totpDigits = ref<(number | undefined)[]>([])
+const totpCode = computed(() => totpDigits.value.map(d => d ?? '').join(''))
+const totpVerifying = ref(false)
+
+// Recovery codes from the enrollment or a regeneration — shown once.
+const recoveryOpen = ref(false)
+const recoveryCodes = ref<string[]>([])
+const recoveryReason = ref<'totp' | 'regenerate'>('totp')
+
+async function startTotpEnrollment() {
+  totpEnrolling.value = true
+  totpSecret.value = ''
+  totpQr.value = ''
+  totpDigits.value = []
+  try {
+    const result = await totpRegisterApiV1AuthTotpRegisterPost()
+    if (result.error || !result.data) throw result.error
+    totpSecret.value = result.data.secret
+    totpUri.value = result.data.otpauth_uri
+    totpQr.value = await QRCode.toDataURL(result.data.otpauth_uri, {
+      margin: 1,
+      width: 220,
+    })
+  } catch {
+    toast.add({ title: 'Could not start the enrollment', color: 'error' })
+    totpEnrolling.value = false
+  }
+}
+
+async function confirmTotp() {
+  if (totpCode.value.length !== 6) return
+  totpVerifying.value = true
+  try {
+    const result = await totpVerifyApiV1AuthTotpVerifyPost({
+      body: { code: totpCode.value },
+    })
+    if (result.error || !result.data) throw result.error
+    await fetchMe()
+    totpEnrolling.value = false
+    recoveryCodes.value = result.data.codes
+    recoveryReason.value = 'totp'
+    recoveryOpen.value = true
+  } catch (error: unknown) {
+    const detail = (error as { data?: { detail?: string } })?.data?.detail
+    toast.add({ title: detail || 'That code did not verify', color: 'error' })
+  } finally {
+    totpVerifying.value = false
+  }
+}
+
+const totpDisabling = ref(false)
+const disableDigits = ref<(number | undefined)[]>([])
+const disableCode = computed(() => disableDigits.value.map(d => d ?? '').join(''))
+
+async function disableTotp() {
+  if (disableCode.value.length !== 6) return
+  totpDisabling.value = true
+  try {
+    const result = await totpDisableApiV1AuthTotpDisablePost({
+      body: { code: disableCode.value },
+    })
+    if (result.error) throw result.error
+    await fetchMe()
+    disableDigits.value = []
+    toast.add({ title: 'Authenticator removed', color: 'success' })
+  } catch (error: unknown) {
+    const detail = (error as { data?: { detail?: string } })?.data?.detail
+    toast.add({ title: detail || 'That code did not verify', color: 'error' })
+  } finally {
+    totpDisabling.value = false
+  }
+}
+
+// --- recovery codes --------------------------------------------------------
+const regenPassword = ref('')
+const regenerating = ref(false)
+
+async function regenerateCodes() {
+  regenerating.value = true
+  try {
+    const result = await regenerateRecoveryCodesApiV1AuthRecoveryCodesPost({
+      body: { password: regenPassword.value },
+    })
+    if (result.error || !result.data) throw result.error
+    regenPassword.value = ''
+    recoveryCodes.value = result.data.codes
+    recoveryReason.value = 'regenerate'
+    recoveryOpen.value = true
+  } catch (error: unknown) {
+    const detail = (error as { data?: { detail?: string } })?.data?.detail
+    toast.add({ title: detail || 'Wrong password', color: 'error' })
+  } finally {
+    regenerating.value = false
+  }
+}
+
+function codesSaved() {
+  recoveryOpen.value = false
+  recoveryCodes.value = []
+  toast.add({ title: 'Codes saved', color: 'success' })
+}
+
+// --- passkeys --------------------------------------------------------------
+interface PasskeyRow {
+  uuid: string
+  label: string | null
+  created_at: string
+  last_used_at: string | null
+}
+
+const passkeys = ref<PasskeyRow[]>([])
+
+async function loadPasskeys() {
+  const result = await listPasskeysApiV1AuthPasskeysGet()
+  if (!result.error && result.data) passkeys.value = result.data as PasskeyRow[]
+}
+
+onMounted(loadPasskeys)
+
+// Passkeys need a secure context and a hostname the Relying Party
+// matches: no plain HTTP (except localhost), and no raw IP addresses.
+const passkeysBlocked = computed(() => {
+  if (!import.meta.client) return false
+  const host = window.location.hostname
+  const isIp = /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')
+  return !window.isSecureContext || isIp
+})
+
+const passkeyLabel = ref('')
+const passkeyBusy = ref(false)
+
+async function addPasskey() {
+  passkeyBusy.value = true
+  try {
+    const begin = await passkeyRegisterBeginApiV1AuthPasskeysRegisterBeginPost()
+    if (begin.error || !begin.data) throw begin.error
+    const credential = await startRegistration({
+      optionsJSON: begin.data as Parameters<typeof startRegistration>[0]['optionsJSON'],
+    })
+    const finish = await passkeyRegisterFinishApiV1AuthPasskeysRegisterFinishPost({
+      // The backend stores the ceremony result as free-form JSON.
+      body: { credential: credential as unknown as { [key: string]: unknown }, label: passkeyLabel.value || null },
+    })
+    if (finish.error) throw finish.error
+    passkeyLabel.value = ''
+    await loadPasskeys()
+    toast.add({ title: 'Passkey added', color: 'success' })
+  } catch (error: unknown) {
+    const detail = (error as { data?: { detail?: string } })?.data?.detail
+    toast.add({ title: detail || 'Passkey registration failed', color: 'error' })
+  } finally {
+    passkeyBusy.value = false
+  }
+}
+
+const removeTarget = ref<PasskeyRow | null>(null)
+const removingPasskey = ref(false)
+
+async function removePasskey() {
+  if (!removeTarget.value) return
+  removingPasskey.value = true
+  try {
+    await deletePasskeyApiV1AuthPasskeysCredentialUuidDelete({
+      path: { credential_uuid: removeTarget.value.uuid },
+    })
+    removeTarget.value = null
+    await loadPasskeys()
+    toast.add({ title: 'Passkey removed', color: 'success' })
+  } catch {
+    toast.add({ title: 'Remove failed', color: 'error' })
+  } finally {
+    removingPasskey.value = false
+  }
+}
+
+function fmtDate(value: string | null) {
+  return value ? new Date(value).toLocaleString() : '—'
+}
 </script>
 
 <template>
@@ -71,11 +270,7 @@ async function changePassword() {
           <UFormField label="Name" hint="Shown on audit entries">
             <UInput v-model="name" placeholder="Your name" class="w-full" />
           </UFormField>
-          <UButton
-            :loading="savingProfile"
-            icon="i-lucide-save"
-            @click="saveProfile"
-          >
+          <UButton :loading="savingProfile" icon="i-lucide-save" @click="saveProfile">
             Save profile
           </UButton>
         </div>
@@ -105,34 +300,188 @@ async function changePassword() {
               required
             />
           </UFormField>
-          <UButton
-            type="submit"
-            :loading="savingPassword"
-            icon="i-lucide-key-round"
-          >
+          <UButton type="submit" :loading="savingPassword" icon="i-lucide-key-round">
             Change password
           </UButton>
         </form>
       </UCard>
     </div>
 
+    <!-- Security: authenticator -->
+    <UCard>
+      <template #header>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-semibold text-sm">Two-factor authentication</span>
+          <UBadge
+            :color="user.totp_enabled ? 'success' : 'neutral'"
+            variant="subtle"
+            :icon="user.totp_enabled ? 'i-lucide-shield-check' : 'i-lucide-shield-off'"
+          >
+            {{ user.totp_enabled ? 'authenticator on' : 'off' }}
+          </UBadge>
+        </div>
+      </template>
+
+      <div v-if="!user.totp_enabled" class="space-y-4">
+        <p class="text-sm text-muted">
+          Sign-ins ask for a six-digit code from an authenticator app after the
+          password. Recovery codes are issued once when you enable it.
+        </p>
+        <template v-if="!totpEnrolling">
+          <UButton icon="i-lucide-smartphone" @click="startTotpEnrollment">
+            Add an authenticator
+          </UButton>
+        </template>
+        <template v-else>
+          <div class="flex flex-col sm:flex-row gap-6 items-start">
+            <img v-if="totpQr" :src="totpQr" alt="Authenticator QR code" class="rounded-lg border border-default">
+            <div class="space-y-3 min-w-0">
+              <p class="text-sm text-muted">Scan the code, or enter this secret by hand:</p>
+              <code class="block rounded-md border border-default bg-muted/25 px-2 py-1.5 text-sm break-all select-all">{{ totpSecret }}</code>
+              <UFormField label="Enter the six-digit code">
+                <UPinInput
+                  v-model="totpDigits"
+                  :length="6"
+                  type="number"
+                  size="xl"
+                  otp
+                  autocomplete="one-time-code"
+                />
+              </UFormField>
+              <div class="flex gap-2">
+                <UButton
+                  :loading="totpVerifying"
+                  :disabled="totpCode.length !== 6"
+                  icon="i-lucide-check"
+                  @click="confirmTotp"
+                >
+                  Verify and enable
+                </UButton>
+                <UButton variant="ghost" color="neutral" @click="totpEnrolling = false">
+                  Cancel
+                </UButton>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div v-else class="space-y-4">
+        <p class="text-sm text-muted">
+          A code from your authenticator completes each sign-in.
+        </p>
+        <UFormField label="Confirm a code to remove the authenticator">
+          <div class="flex flex-wrap items-center gap-2">
+            <UPinInput v-model="disableDigits" :length="6" type="number" size="xl" otp />
+            <UButton
+              color="error"
+              variant="soft"
+              icon="i-lucide-trash-2"
+              :loading="totpDisabling"
+              :disabled="disableCode.length !== 6"
+              @click="disableTotp"
+            >
+              Remove
+            </UButton>
+          </div>
+        </UFormField>
+      </div>
+    </UCard>
+
+    <!-- Security: recovery codes -->
+    <UCard>
+      <template #header>
+        <span class="font-semibold text-sm">Recovery codes</span>
+      </template>
+      <div v-if="user.totp_enabled" class="space-y-4">
+        <p class="text-sm text-muted">
+          Each code completes one sign-in when the authenticator is unavailable.
+          Regenerating replaces every existing code — they are shown only once.
+        </p>
+        <div class="flex flex-wrap items-end gap-2">
+          <UFormField label="Confirm your password">
+            <UInput
+              v-model="regenPassword"
+              type="password"
+              class="w-56"
+              autocomplete="current-password"
+            />
+          </UFormField>
+          <UButton
+            variant="outline"
+            color="neutral"
+            icon="i-lucide-rotate-ccw"
+            :loading="regenerating"
+            :disabled="!regenPassword"
+            @click="regenerateCodes"
+          >
+            Regenerate codes
+          </UButton>
+        </div>
+      </div>
+      <p v-else class="text-sm text-muted">
+        Recovery codes are issued when you enable two-factor authentication.
+      </p>
+    </UCard>
+
+    <!-- Security: passkeys -->
+    <UCard>
+      <template #header>
+        <span class="font-semibold text-sm">Passkeys</span>
+      </template>
+
+      <UAlert
+        v-if="passkeysBlocked"
+        icon="i-lucide-info"
+        color="info"
+        variant="subtle"
+        title="Passkeys cannot be used on this address"
+        description="Passkeys require a secure context and a hostname the server knows: use HTTPS with a real domain name (localhost works for development). A raw IP address or plain HTTP cannot store credentials."
+      />
+
+      <template v-else>
+        <div v-if="passkeys.length" class="divide-y divide-default mb-4">
+          <div v-for="passkey in passkeys" :key="passkey.uuid" class="flex items-center justify-between gap-3 py-2">
+            <div class="min-w-0">
+              <p class="text-sm truncate">{{ passkey.label || 'Unnamed passkey' }}</p>
+              <p class="text-xs text-muted">
+                added {{ fmtDate(passkey.created_at) }}
+                · last used {{ fmtDate(passkey.last_used_at) }}
+              </p>
+            </div>
+            <UButton
+              variant="ghost"
+              color="error"
+              icon="i-lucide-trash-2"
+              :aria-label="`Remove passkey ${passkey.label || passkey.uuid}`"
+              @click="removeTarget = passkey"
+            />
+          </div>
+        </div>
+        <p v-else class="text-sm text-muted mb-4">
+          No passkeys yet. A passkey signs you in without the password —
+          the browser or platform confirms it with a fingerprint, face or PIN.
+        </p>
+        <div class="flex flex-wrap items-end gap-2">
+          <UFormField label="Name this device (optional)">
+            <UInput v-model="passkeyLabel" placeholder="e.g. YubiKey 5, Laptop" class="w-56" />
+          </UFormField>
+          <UButton icon="i-lucide-fingerprint" :loading="passkeyBusy" @click="addPasskey">
+            Add a passkey
+          </UButton>
+        </div>
+      </template>
+    </UCard>
+
+    <!-- Domains -->
     <UCard>
       <template #header>
         <span class="font-semibold text-sm">Domains</span>
       </template>
       <div v-if="domains.length" class="divide-y divide-default">
-        <div
-          v-for="domain in domains"
-          :key="domain.uuid"
-          class="flex items-center justify-between gap-3 py-2"
-        >
+        <div v-for="domain in domains" :key="domain.uuid" class="flex items-center justify-between gap-3 py-2">
           <span class="truncate">{{ domain.domain_name }}</span>
-          <UBadge
-            v-if="domain.is_admin"
-            color="primary"
-            variant="subtle"
-            icon="i-lucide-shield-check"
-          >
+          <UBadge v-if="domain.is_admin" color="primary" variant="subtle" icon="i-lucide-shield-check">
             domain administrator
           </UBadge>
         </div>
@@ -147,6 +496,24 @@ async function changePassword() {
         Sign out
       </UButton>
     </div>
+
+    <RecoveryCodesModal
+      v-model:open="recoveryOpen"
+      :codes="recoveryCodes"
+      :reason="recoveryReason"
+      @saved="codesSaved"
+    />
+
+    <ConfirmAction
+      :open="removeTarget !== null"
+      :title="`Remove passkey “${removeTarget?.label || 'Unnamed passkey'}”?`"
+      description="You will not be able to sign in with it again."
+      confirm-label="Remove passkey"
+      confirm-icon="i-lucide-trash-2"
+      :loading="removingPasskey"
+      @update:open="value => !value && (removeTarget = null)"
+      @confirm="removePasskey"
+    />
   </div>
 
   <div v-else class="p-8 text-center text-muted">
