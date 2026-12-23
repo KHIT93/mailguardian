@@ -7,7 +7,14 @@ from sqlmodel import select
 
 from mailguardian.api.deps import AdminUserDep, SessionDep
 from mailguardian.audit import log_action
-from mailguardian.models import RecoveryCode, User, WebauthnCredential
+from mailguardian.models import (
+    Domain,
+    RecoveryCode,
+    User,
+    UserDomain,
+    WebauthnCredential,
+)
+from mailguardian.schemas.auth import UserDomainRead
 from mailguardian.schemas.user import UserCreate, UserRead, UserUpdate
 from mailguardian.security import hash_password
 
@@ -67,6 +74,26 @@ async def create_user(payload: UserCreate, admin: AdminUserDep, session: Session
     await session.commit()
     await session.refresh(user)
     return UserRead.model_validate(user)
+
+
+@router.get("/{user_uuid}/domains")
+async def list_user_domains(
+    user_uuid: uuidlib.UUID, _admin: AdminUserDep, session: SessionDep
+) -> list[UserDomainRead]:
+    """The domains a user belongs to, with their admin flags."""
+    user = await _get_user_or_404(session, user_uuid)
+    rows = await session.exec(
+        select(UserDomain, Domain)
+        .where(UserDomain.user_id == user.id)
+        .where(Domain.id == UserDomain.domain_id)
+        .order_by(Domain.name)  # type: ignore[attr-defined]
+    )
+    return [
+        UserDomainRead(
+            uuid=domain.uuid, domain_name=domain.name, is_admin=link.is_admin
+        )
+        for link, domain in rows.all()
+    ]
 
 
 @router.get("/{user_uuid}")

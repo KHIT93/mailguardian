@@ -38,7 +38,6 @@ class DomainCreate(BaseModel):
 
 class DomainUpdate(BaseModel):
     """Administrator updating a mail domain."""
-
     name: str | None = None
     outbound_enabled: bool | None = None
     allowed_outbound_ips: list[str] | None = None

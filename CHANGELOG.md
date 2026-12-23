@@ -15,6 +15,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Domains and users have real administration pages (#255): the Domains
+  table with an add/edit slideover (name and relay-IP validation, names
+  normalized to lowercase) and a delete that states what happens to
+  memberships, list entries and message history; the per-domain page
+  pairs settings with members — adding from users not yet assigned, the
+  domain-administrator flag beside each. The Users table covers
+  create/edit (role, active), domain assignment with the administrator
+  flag (new admin endpoint `GET /api/v1/users/{uuid}/domains`), direct
+  password sets, authenticator and passkey resets — every destructive
+  step names the person it acts on. The sidebar's Domains and Users
+  entries (deferred from #252 until the pages existed) are live, and
+  both pages say what to do next when empty.
 - The sign-in and account security screens are complete (#254): the
   sign-in page offers passkey sign-in and a first-run screen that
   creates the initial administrator when the console is still empty

@@ -3237,6 +3237,38 @@ export type CreateUserApiV1UsersPostResponses = {
 
 export type CreateUserApiV1UsersPostResponse = CreateUserApiV1UsersPostResponses[keyof CreateUserApiV1UsersPostResponses];
 
+export type ListUserDomainsApiV1UsersUserUuidDomainsGetData = {
+    body?: never;
+    path: {
+        /**
+         * User Uuid
+         */
+        user_uuid: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{user_uuid}/domains';
+};
+
+export type ListUserDomainsApiV1UsersUserUuidDomainsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListUserDomainsApiV1UsersUserUuidDomainsGetError = ListUserDomainsApiV1UsersUserUuidDomainsGetErrors[keyof ListUserDomainsApiV1UsersUserUuidDomainsGetErrors];
+
+export type ListUserDomainsApiV1UsersUserUuidDomainsGetResponses = {
+    /**
+     * Response List User Domains Api V1 Users  User Uuid  Domains Get
+     *
+     * Successful Response
+     */
+    200: Array<UserDomainRead>;
+};
+
+export type ListUserDomainsApiV1UsersUserUuidDomainsGetResponse = ListUserDomainsApiV1UsersUserUuidDomainsGetResponses[keyof ListUserDomainsApiV1UsersUserUuidDomainsGetResponses];
+
 export type DeactivateUserApiV1UsersUserUuidDeleteData = {
     body?: never;
     path: {

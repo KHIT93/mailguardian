@@ -31,6 +31,8 @@ const links = computed(() => {
   if (isAdmin) {
     items.push(
       { label: 'Rules', icon: 'i-lucide-sliders-horizontal', to: '/symbols' },
+      { label: 'Domains', icon: 'i-lucide-globe', to: '/domains' },
+      { label: 'Users', icon: 'i-lucide-users', to: '/users' },
       { label: 'Mail log', icon: 'i-lucide-truck', to: '/transport' },
       { label: 'Audit log', icon: 'i-lucide-scroll-text', to: '/audit' },
     )

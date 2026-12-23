@@ -35,6 +35,43 @@ def test_admin_can_create_and_list_users(client: TestClient) -> None:
     assert [u["email"] for u in admins_only] == ["root@example.org"]
 
 
+def test_user_domains_lists_memberships(client: TestClient) -> None:
+    admin_token = bootstrap(client)["token"]
+    headers = auth_headers(admin_token)
+
+    user = make_user(client, admin_token, "alice@example.org")
+    alpha = client.post(
+        "/api/v1/domains", json={"name": "alpha.example"}, headers=headers
+    ).json()
+    beta = client.post(
+        "/api/v1/domains", json={"name": "beta.example"}, headers=headers
+    ).json()
+    client.post(
+        f"/api/v1/domains/{alpha['uuid']}/members",
+        json={"user_uuid": user["uuid"], "is_admin": True},
+        headers=headers,
+    )
+    client.post(
+        f"/api/v1/domains/{beta['uuid']}/members",
+        json={"user_uuid": user["uuid"], "is_admin": False},
+        headers=headers,
+    )
+
+    memberships = client.get(
+        f"{API}/{user['uuid']}/domains", headers=headers
+    ).json()
+    assert [
+        {"domain_name": m["domain_name"], "is_admin": m["is_admin"]}
+        for m in memberships
+    ] == [
+        {"domain_name": "alpha.example", "is_admin": True},
+        {"domain_name": "beta.example", "is_admin": False},
+    ]
+
+    missing = client.get(f"{API}/{uuid.uuid4()}/domains", headers=headers)
+    assert missing.status_code == 404
+
+
 def test_duplicate_email_rejected(client: TestClient) -> None:
     admin_token = bootstrap(client)["token"]
     duplicate = client.post(
