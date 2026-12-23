@@ -2,7 +2,7 @@
 import type { TransportPage } from '~/types/api'
 import type { BadgeColor } from '~/types/ui'
 
-useHead({ title: 'Transport log — MailGuardian' })
+useHead({ title: 'Mail log — MailGuardian' })
 
 const queueId = ref('')
 const event = ref('')

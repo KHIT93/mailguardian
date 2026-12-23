@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DomainPolicyRead, DomainRead, MetricRead } from '~/types/api'
 
-useHead({ title: 'Domain policies — MailGuardian' })
+useHead({ title: 'Allow/block lists — MailGuardian' })
 
 const toast = useToast()
 

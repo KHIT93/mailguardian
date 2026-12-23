@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// Public landing page: the rebuild status lives outside the console
+// shell, so it uses the blank layout.
+definePageMeta({ layout: 'blank' })
+
 const { data: health } = await useFetch<{ status: string; version: string }>(
   '/api/v1/health',
   {
@@ -50,10 +54,17 @@ const statusColor = {
 <template>
   <div class="py-8 space-y-10 max-w-4xl mx-auto">
     <header class="space-y-4">
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-3 flex-wrap">
         <UIcon name="i-lucide-mail-check" class="size-8 text-primary" />
         <h1 class="text-3xl font-bold">MailGuardian</h1>
         <UBadge variant="subtle">v3 rebuild</UBadge>
+        <UButton
+          to="/login"
+          icon="i-lucide-log-in"
+          class="ml-auto"
+        >
+          Sign in
+        </UButton>
       </div>
       <p class="text-muted text-lg">
         Self-hosted mail-gateway control plane for Postfix + Rspamd — fully local,

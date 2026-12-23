@@ -24,6 +24,8 @@ const { data: page, pending, status, refresh } = await useAsyncData<MessagePage>
   { server: false, lazy: true, watch: [query] },
 )
 
+const { user } = useAuth()
+
 // `server: false` skips the fetch during SSR, where `pending` is false
 // and `status` stays 'idle'; treat that as loading too so the server and
 // client render the same spinner (no hydration mismatch).
@@ -69,7 +71,9 @@ const hasNext = computed(() => !!page.value && offset.value + limit < page.value
       />
     </div>
 
-    <LearnFeedback />
+    <!-- Learning feedback is an admin-facing operational signal: the
+         endpoint is admin-only, so members never see the strip. -->
+    <LearnFeedback v-if="user?.is_admin" />
 
     <UCard :ui="{ body: 'p-0 sm:p-0' }">
       <div v-if="loading" class="p-8 text-center text-muted">

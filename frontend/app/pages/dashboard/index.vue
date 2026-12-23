@@ -8,7 +8,7 @@ import type {
   VolumePoint,
 } from '~/types/api'
 
-useHead({ title: 'Dashboard — MailGuardian' })
+useHead({ title: 'Overview — MailGuardian' })
 
 const toast = useToast()
 

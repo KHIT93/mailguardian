@@ -1,28 +1,74 @@
-// Authentication state: token cookie + current user.
+// Authentication state: token cookie, current user and their domains.
+
+export interface AuthUser {
+  uuid: string
+  email: string
+  name: string | null
+  is_admin: boolean
+  is_active: boolean
+  totp_enabled: boolean
+}
+
+export interface AuthDomain {
+  uuid: string
+  domain_name: string
+  is_admin: boolean
+}
+
+export interface MeResponse {
+  user: AuthUser
+  domains: AuthDomain[]
+}
 
 export function useAuth() {
   const token = useCookie<string | null>('mg_token', { maxAge: 60 * 60 * 24 * 7 })
-  const user = useState<{ id: number; email: string; is_admin: boolean } | null>(
-    'mg_user',
-    () => null,
+  const user = useState<AuthUser | null>('mg_user', () => null)
+  const domains = useState<AuthDomain[]>('mg_domains', () => [])
+
+  /** Domain administrators: not global admins, but admin of a domain. */
+  const isDomainAdmin = computed(
+    () => !user.value?.is_admin && domains.value.some(d => d.is_admin),
   )
+
+  async function fetchMe() {
+    if (!token.value) return
+    try {
+      const me = await apiFetch<MeResponse>('/api/v1/auth/me')
+      user.value = me.user
+      domains.value = me.domains
+    } catch {
+      // A failed /me leaves the shell signed out; apiFetch handles
+      // expired sessions by redirecting to the sign-in page.
+    }
+  }
 
   async function login(
     email: string,
     password: string,
     totpCode?: string,
-  ): Promise<{ ok: boolean; mfaRequired?: boolean; error?: string }> {
+    recoveryCode?: string,
+  ): Promise<{
+    ok: boolean
+    user?: AuthUser
+    mfaRequired?: boolean
+    error?: string
+  }> {
     try {
-      const result = await apiFetch<{
-        token: string
-        user: { id: number; email: string; is_admin: boolean }
-      }>('/api/v1/auth/login', {
-        method: 'POST',
-        body: { email, password, ...(totpCode ? { totp_code: totpCode } : {}) },
-      })
+      const result = await apiFetch<{ token: string; user: AuthUser }>(
+        '/api/v1/auth/login',
+        {
+          method: 'POST',
+          body: {
+            email,
+            password,
+            ...(totpCode ? { totp_code: totpCode } : {}),
+            ...(recoveryCode ? { recovery_code: recoveryCode } : {}),
+          },
+        },
+      )
       token.value = result.token
       user.value = result.user
-      return { ok: true }
+      return { ok: true, user: result.user }
     } catch (error: unknown) {
       const detail = (error as { data?: { detail?: { code?: string; message?: string } } })
         ?.data?.detail
@@ -41,8 +87,9 @@ export function useAuth() {
     }
     token.value = null
     user.value = null
+    domains.value = []
     await navigateTo('/login')
   }
 
-  return { token, user, login, logout }
+  return { token, user, domains, isDomainAdmin, fetchMe, login, logout }
 }

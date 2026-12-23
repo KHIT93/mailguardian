@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The console has a real app shell (#252): a collapsible
+  `UDashboardSidebar` (phones get it as a slideover) with role-aware
+  navigation — everyone gets Messages, Quarantine, Allow/block lists
+  and Account; domain administrators additionally get Reports (scoped
+  to their domains); global administrators get Overview, Rules, Mail
+  log and Audit log on top. Ctrl/Cmd+K opens a search palette over
+  pages and live message matches (sender, subject, recipient, queue
+  id), a domain switcher filters the list pages for people with
+  several domains, and an expired session now returns the operator to
+  the page they were on after signing in (the route middleware
+  remembers the target and `apiFetch` reacts to 401s).
+- Browsing is domain-scoped (#252): a new `DomainScope` dependency
+  resolves each signed-in user's memberships — members browse and act
+  on their own domains' mail only (out-of-scope handles read exactly
+  like missing ones), domain administrators get Reports over the
+  domains they administrate, and global admins are unrestricted.
+  Allow/block list writes belong to global and domain admins; members
+  read the global entries plus their own domains'. The messages
+  search now also matches recipients (dialect-neutral JSON cast) and
+  queue ids, powering the palette.
+
 - The console speaks one verdict language (#251): a shared `VerdictBadge`
   (plain words — Delivered, Marked as spam, Quarantined, Rejected — plus
   icon and color, never color alone) and `verdictLabel()` helper replace

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MetricRead, SymbolGroup } from '~/types/api'
 
-useHead({ title: 'Symbols — MailGuardian' })
+useHead({ title: 'Rules — MailGuardian' })
 
 const { data: groups, pending, status } = await useAsyncData<SymbolGroup[]>(
   'symbols',

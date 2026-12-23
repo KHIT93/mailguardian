@@ -1,126 +1,98 @@
 <script setup lang="ts">
-const { token, user, logout } = useAuth()
+// The console shell (#252): dashboard group with sidebar + panel, the
+// Ctrl/Cmd+K palette, and a navbar with the search trigger.
 
-const config = useRuntimeConfig()
+const { token, fetchMe } = useAuth()
+
 if (token.value) {
-  const { data: me } = await useFetch<{ user: { id: number; email: string; is_admin: boolean } }>(
-    '/api/v1/auth/me',
+  // The signed-in user and their domains drive the role-aware
+  // navigation; SSR skips it (client fetch, no hydration mismatch).
+  await useAsyncData('me', () => fetchMe(), { server: false, lazy: true })
+}
+
+// Ctrl/Cmd+K palette: pages by role, plus live message search — the
+// backend matches sender, subject, recipient and queue id.
+const { user, isDomainAdmin } = useAuth()
+
+const pageGroups = computed(() => {
+  const isAdmin = !!user.value?.is_admin
+  const pages = [
+    { label: 'Messages', icon: 'i-lucide-inbox', to: '/messages' },
+    { label: 'Quarantine', icon: 'i-lucide-shield-alert', to: '/quarantine' },
+    { label: 'Allow/block lists', icon: 'i-lucide-list-checks', to: '/policies' },
+    { label: 'Account', icon: 'i-lucide-user-round', to: '/account' },
+  ]
+  if (isAdmin || isDomainAdmin.value) {
+    pages.unshift({ label: 'Reports', icon: 'i-lucide-bar-chart-3', to: '/reports' })
+  }
+  if (isAdmin) {
+    pages.unshift(
+      { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: '/dashboard' },
+      { label: 'Rules', icon: 'i-lucide-sliders-horizontal', to: '/symbols' },
+      { label: 'Mail log', icon: 'i-lucide-truck', to: '/transport' },
+      { label: 'Audit log', icon: 'i-lucide-scroll-text', to: '/audit' },
+    )
+  }
+  return [
     {
-      baseURL: config.public.apiBase,
-      headers: { Authorization: `Bearer ${token.value}` },
-      server: false,
-      lazy: true,
+      id: 'pages',
+      label: 'Go to',
+      items: pages,
     },
-  )
-  watchEffect(() => {
-    if (me.value) user.value = me.value.user
-  })
-}
+  ]
+})
 
-const colorMode = useColorMode()
+const messageGroups = [
+  {
+    id: 'messages',
+    label: 'Messages',
+    icon: 'i-lucide-inbox',
+    search: async (query: string) => {
+      if (!query || query.length < 2) return []
+      try {
+        const page = await apiFetch<{ items: { uuid: string; sender: string | null; subject: string | null }[] }>(
+          '/api/v1/messages',
+          { query: { search: query, limit: 8 } },
+        )
+        return page.items.map(m => ({
+          label: m.subject || '(no subject)',
+          suffix: m.sender || undefined,
+          icon: 'i-lucide-mail',
+          to: `/messages/${m.uuid}`,
+        }))
+      } catch {
+        return []
+      }
+    },
+  },
+]
 
-function toggleColorMode() {
-  colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
-}
+const searchGroups = computed(() => [...messageGroups, ...pageGroups.value])
 </script>
 
 <template>
-  <div class="min-h-screen bg-default text-default">
-    <header class="border-b border-default bg-default sticky top-0 z-10">
-      <UContainer class="flex items-center justify-between h-14">
-        <NuxtLink to="/" class="font-semibold flex items-center gap-2">
-          <UIcon name="i-lucide-mail-check" class="size-5 text-primary" />
-          MailGuardian
-        </NuxtLink>
-        <nav class="flex flex-wrap items-center gap-1">
-          <UButton
-            to="/dashboard"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-layout-dashboard"
-          >
-            Dashboard
-          </UButton>
-          <UButton to="/messages" variant="ghost" color="neutral" icon="i-lucide-inbox">
-            Messages
-          </UButton>
-          <UButton
-            to="/quarantine"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-shield-alert"
-          >
-            Quarantine
-          </UButton>
-          <UButton
-            to="/reports"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-bar-chart-3"
-          >
-            Reports
-          </UButton>
-          <UButton
-            to="/policies"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-sliders-horizontal"
-          >
-            Policies
-          </UButton>
-          <UButton
-            to="/audit"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-scroll-text"
-          >
-            Audit
-          </UButton>
-          <UButton
-            to="/transport"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-truck"
-          >
-            Transport
-          </UButton>
-          <UButton
-            to="/symbols"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-list"
-          >
-            Symbols
-          </UButton>
-          <template v-if="token">
-            <span class="text-muted text-sm hidden sm:inline mx-2">{{ user?.email }}</span>
-            <UTooltip text="Toggle theme">
-              <UButton
-                variant="ghost"
-                color="neutral"
-                aria-label="Toggle light or dark theme"
-                @click="toggleColorMode"
-              >
-                <UIcon name="i-lucide-moon" class="dark:hidden" />
-                <UIcon name="i-lucide-sun" class="hidden dark:block" />
-              </UButton>
-            </UTooltip>
-            <UButton
-              variant="ghost"
-              color="neutral"
-              icon="i-lucide-log-out"
-              aria-label="Sign out"
-              @click="logout"
-            />
+  <UDashboardGroup>
+    <AppSidebar />
+
+    <UDashboardPanel id="main" :min-size="60">
+      <template #header>
+        <UDashboardNavbar :ui="{ left: 'gap-3' }">
+          <template #right>
+            <UDashboardSearchButton collapsed />
           </template>
-          <UButton v-else to="/login" variant="ghost" color="neutral" icon="i-lucide-log-in">
-            Sign in
-          </UButton>
-        </nav>
-      </UContainer>
-    </header>
-    <UContainer class="py-6">
-      <slot />
-    </UContainer>
-  </div>
+        </UDashboardNavbar>
+      </template>
+
+      <template #body>
+        <div class="p-4 sm:p-6 w-full max-w-5xl mx-auto">
+          <slot />
+        </div>
+      </template>
+    </UDashboardPanel>
+
+    <UDashboardSearch
+      :groups="searchGroups"
+      placeholder="Search pages, senders, recipients, queue ids…"
+    />
+  </UDashboardGroup>
 </template>

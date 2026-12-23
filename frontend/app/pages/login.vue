@@ -1,22 +1,44 @@
 <script setup lang="ts">
+import type { AuthUser } from '~/composables/useAuth'
+
 definePageMeta({ layout: 'blank' })
 useHead({ title: 'Sign in — MailGuardian' })
 
+const route = useRoute()
 const { login } = useAuth()
 const email = ref('')
 const password = ref('')
-const totpCode = ref('')
+const totpDigits = ref<(number | undefined)[]>([])
+const useRecovery = ref(false)
+const recoveryCode = ref('')
 const mfaRequired = ref(false)
 const error = ref<string | null>(null)
 const busy = ref(false)
 
+const totpCode = computed(() => totpDigits.value.map(d => d ?? '').join(''))
+
+// Sign-in lands where the operator was heading; admins start at the
+// Overview, everyone else at their mail.
+function afterLoginTarget(user: AuthUser | undefined, fallback: string) {
+  return user?.is_admin ? '/dashboard' : fallback
+}
+
 async function submit() {
   busy.value = true
   error.value = null
-  const result = await login(email.value, password.value, totpCode.value || undefined)
+  const result = await login(
+    email.value,
+    password.value,
+    !useRecovery.value ? totpCode.value || undefined : undefined,
+    useRecovery.value ? recoveryCode.value || undefined : undefined,
+  )
   busy.value = false
   if (result.ok) {
-    await navigateTo('/messages')
+    const redirect = route.query.redirect as string | undefined
+    const fallback = redirect && redirect.startsWith('/')
+      ? redirect
+      : '/messages'
+    await navigateTo(afterLoginTarget(result.user, fallback), { replace: true })
     return
   }
   if (result.mfaRequired) {
@@ -58,15 +80,55 @@ async function submit() {
             autocomplete="current-password"
             required
           />
-          <UInput
-            v-if="mfaRequired"
-            v-model="totpCode"
-            placeholder="Authenticator code (or recovery code)"
-            icon="i-lucide-key-round"
-            size="xl"
-            class="w-full"
-            autocomplete="one-time-code"
-          />
+          <template v-if="mfaRequired">
+            <template v-if="!useRecovery">
+              <UFormField label="Authenticator code" hint="Lost access? Use a recovery code">
+                <UPinInput
+                  v-model="totpDigits"
+                  :length="6"
+                  type="number"
+                  size="xl"
+                  class="w-full"
+                  otp
+                  autocomplete="one-time-code"
+                />
+              </UFormField>
+              <UButton
+                variant="ghost"
+                color="neutral"
+                size="sm"
+                icon="i-lucide-key-round"
+                block
+                type="button"
+                @click="useRecovery = true"
+              >
+                Use a recovery code instead
+              </UButton>
+            </template>
+            <template v-else>
+              <UFormField label="Recovery code">
+                <UInput
+                  v-model="recoveryCode"
+                  placeholder="xxxx-xxxx"
+                  icon="i-lucide-key-round"
+                  size="xl"
+                  class="w-full"
+                  autocomplete="one-time-code"
+                />
+              </UFormField>
+              <UButton
+                variant="ghost"
+                color="neutral"
+                size="sm"
+                icon="i-lucide-rotate-ccw"
+                block
+                type="button"
+                @click="useRecovery = false"
+              >
+                Back to the authenticator code
+              </UButton>
+            </template>
+          </template>
           <UButton
             type="submit"
             block
