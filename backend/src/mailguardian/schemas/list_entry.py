@@ -53,3 +53,19 @@ class ListEntryRead(BaseModel):
     note: str | None
     created_by: int | None
     created_at: datetime
+    # Which domain the entry applies to; None means global.
+    domain_uuid: UUID | None = None
+    domain_name: str | None = None
+
+    @classmethod
+    def from_entry(cls, entry, domain=None) -> "ListEntryRead":  # noqa: ANN001
+        """Build the read model, resolving the domain context."""
+        data = {
+            field: getattr(entry, field)
+            for field in cls.model_fields
+            if field not in ("domain_uuid", "domain_name")
+        }
+        if domain is not None:
+            data["domain_uuid"] = domain.uuid
+            data["domain_name"] = domain.name
+        return cls(**data)

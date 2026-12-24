@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { MessageDetail, MessagePreview, MessageRead, MetricThreshold } from '~/types/api'
+import {
+  createListEntryApiV1ListEntriesPost,
+} from '~/lib/client/sdk.gen'
 
 const route = useRoute()
 const toast = useToast()
@@ -67,6 +70,34 @@ async function download() {
   }
 }
 
+// --- allow / block the sender (GLOSSARY: Allow List / Block List) ---------
+const { user } = useAuth()
+const listBusy = ref(false)
+
+async function listSender(kind: 'allow' | 'block') {
+  const sender = message.value?.sender
+  if (!sender) return
+  listBusy.value = true
+  try {
+    const result = await createListEntryApiV1ListEntriesPost({
+      body: { kind, entry_type: 'sender', value: sender },
+    })
+    if (result.error) {
+      const detail = (result.error as { detail?: string })?.detail
+      toast.add({ title: detail || 'Could not update the list', color: 'error' })
+      return
+    }
+    toast.add({
+      title: kind === 'allow' ? 'Allowed' : 'Blocked',
+      description: `${sender} — the lists apply live`,
+      color: 'success',
+    })
+    await refresh()
+  } finally {
+    listBusy.value = false
+  }
+}
+
 function fmtDate(value: string | null) {
   return value ? new Date(value).toLocaleString() : '—'
 }
@@ -109,6 +140,26 @@ const headersOpen = ref(false)
         @click="action('/mark-ham', 'Marked as ham (learned)')"
       >
         Mark ham
+      </UButton>
+      <UButton
+        v-if="user?.is_admin && message.sender"
+        icon="i-lucide-user-round-check"
+        color="neutral"
+        variant="soft"
+        :disabled="listBusy || message.allow_listed"
+        @click="listSender('allow')"
+      >
+        Allow sender
+      </UButton>
+      <UButton
+        v-if="user?.is_admin && message.sender"
+        icon="i-lucide-user-round-x"
+        color="neutral"
+        variant="soft"
+        :disabled="listBusy || message.block_listed"
+        @click="listSender('block')"
+      >
+        Block sender
       </UButton>
       <UButton
         icon="i-lucide-download"

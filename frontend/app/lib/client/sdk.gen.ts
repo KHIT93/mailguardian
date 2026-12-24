@@ -444,7 +444,8 @@ export const learnStatsApiV1LearnStatsGet = <ThrowOnError extends boolean = fals
  *
  * List allow/block entries, optionally filtered.
  *
- * Non-admins see the global entries plus their own domains'.
+ * Non-admins see the global entries plus their own domains'. Each
+ * entry carries its domain context (None means global).
  */
 export const listEntriesApiV1ListEntriesGet = <ThrowOnError extends boolean = false>(options?: Options<ListEntriesApiV1ListEntriesGetData, ThrowOnError>): RequestResult<ListEntriesApiV1ListEntriesGetResponses, ListEntriesApiV1ListEntriesGetErrors, ThrowOnError> => (options?.client ?? client).get<ListEntriesApiV1ListEntriesGetResponses, ListEntriesApiV1ListEntriesGetErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

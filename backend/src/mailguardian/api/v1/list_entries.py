@@ -72,9 +72,14 @@ async def list_entries(
 ) -> list[ListEntryRead]:
     """List allow/block entries, optionally filtered.
 
-    Non-admins see the global entries plus their own domains'.
+    Non-admins see the global entries plus their own domains'. Each
+    entry carries its domain context (None means global).
     """
-    query = select(ListEntry).order_by(ListEntry.id)  # type: ignore[attr-defined]
+    query = (
+        select(ListEntry, Domain)
+        .join(Domain, Domain.id == ListEntry.domain_id, isouter=True)  # type: ignore[call-overload]
+        .order_by(ListEntry.id)  # type: ignore[attr-defined]
+    )
     if kind is not None:
         query = query.where(ListEntry.kind == kind)
     if entry_type is not None:
@@ -92,8 +97,8 @@ async def list_entries(
         condition = _visible_condition(scope)
         if condition is not None:
             query = query.where(condition)
-    entries = (await session.exec(query)).all()
-    return [ListEntryRead.model_validate(e) for e in entries]
+    rows = (await session.exec(query)).all()
+    return [ListEntryRead.from_entry(entry, domain) for entry, domain in rows]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -143,7 +148,12 @@ async def create_list_entry(
     await session.refresh(entry)
     # The DB row is the record of truth; render it into the live maps.
     await policy.best_effort_sync(session, redis)
-    return ListEntryRead.model_validate(entry)
+    domain = None
+    if domain_id is not None:
+        domain = (
+            await session.exec(select(Domain).where(Domain.id == domain_id))
+        ).first()
+    return ListEntryRead.from_entry(entry, domain)
 
 
 @router.delete("/{entry_uuid}", status_code=status.HTTP_204_NO_CONTENT)

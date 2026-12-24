@@ -403,6 +403,14 @@ export type ListEntryRead = {
      * Created At
      */
     created_at: string;
+    /**
+     * Domain Uuid
+     */
+    domain_uuid?: string | null;
+    /**
+     * Domain Name
+     */
+    domain_name?: string | null;
 };
 
 /**

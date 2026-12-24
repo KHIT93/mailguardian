@@ -152,6 +152,33 @@ def _make_domain_user(
     return login(client, email).json()["token"]
 
 
+# The join for the listing carries the domain context of each entry.
+def test_domain_context_in_listing(client: TestClient) -> None:
+    """Entries say which domain they apply to; global stays None."""
+    token = bootstrap(client)["token"]
+    headers = auth_headers(token)
+    domain = client.post(DOMAINS, json={"name": "example.org"}, headers=headers).json()
+
+    create_entry(
+        client, token, kind="allow", entry_type="sender", value="friend@example.net"
+    )
+    create_entry(
+        client,
+        token,
+        kind="block",
+        entry_type="domain",
+        value="spam.example",
+        domain_uuid=domain["uuid"],
+    )
+
+    entries = client.get(LISTS, headers=headers).json()
+    by_value = {e["value"]: e for e in entries}
+    assert by_value["friend@example.net"]["domain_uuid"] is None
+    assert by_value["friend@example.net"]["domain_name"] is None
+    assert by_value["spam.example"]["domain_uuid"] == domain["uuid"]
+    assert by_value["spam.example"]["domain_name"] == "example.org"
+
+
 def test_lists_scoped_by_role(client: TestClient) -> None:
     """Members read the global entries plus their own domains'; policy
     writes belong to global and domain administrators."""

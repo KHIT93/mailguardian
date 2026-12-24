@@ -57,8 +57,16 @@ function weightColor(weight: number) {
 <template>
   <div class="space-y-4">
     <div class="flex flex-wrap items-center gap-3">
-      <h1 class="text-xl font-bold flex-1">Symbols</h1>
+      <h1 class="text-xl font-bold flex-1">Rules</h1>
       <UBadge v-if="flat.length" variant="subtle">{{ flat.length }} symbols</UBadge>
+      <UButton
+        to="/symbols/domain-policies"
+        variant="outline"
+        color="neutral"
+        icon="i-lucide-sliders-horizontal"
+      >
+        Domain policies
+      </UButton>
       <UInput
         v-model="search"
         placeholder="Search symbol, description or group…"

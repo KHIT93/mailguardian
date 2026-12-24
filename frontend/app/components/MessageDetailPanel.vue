@@ -5,6 +5,7 @@
 
 import type { MessageDetail as ApiMessageDetail, MetricThreshold, MessageRead } from '~/types/api'
 import {
+  createListEntryApiV1ListEntriesPost,
   getMessageApiV1MessagesMessageUuidGet,
   markHamApiV1MessagesMessageUuidMarkHamPost,
   markSpamApiV1MessagesMessageUuidMarkSpamPost,
@@ -47,6 +48,33 @@ async function action(
     if (result.data) await refresh()
   } catch {
     toast.add({ title: 'Action failed', color: 'error' })
+  } finally {
+    busy.value = false
+  }
+}
+
+// --- allow / block the sender (admins create global entries) --------------
+const { user } = useAuth()
+
+async function listSender(kind: 'allow' | 'block') {
+  const sender = message.value?.sender
+  if (!sender) return
+  busy.value = true
+  try {
+    const result = await createListEntryApiV1ListEntriesPost({
+      body: { kind, entry_type: 'sender', value: sender },
+    })
+    if (result.error) {
+      const detail = (result.error as { detail?: string })?.detail
+      toast.add({ title: detail || 'Could not update the list', color: 'error' })
+      return
+    }
+    toast.add({
+      title: kind === 'allow' ? 'Allowed' : 'Blocked',
+      description: sender,
+      color: 'success',
+    })
+    await refresh()
   } finally {
     busy.value = false
   }
@@ -158,6 +186,30 @@ function fmtDate(value: string) {
         >
           Release
         </UButton>
+        <template v-if="user?.is_admin && message.sender">
+          <UTooltip text="Add the sender to the global allow list">
+            <UButton
+              size="sm"
+              variant="outline"
+              color="neutral"
+              icon="i-lucide-user-round-check"
+              :disabled="busy || message.allow_listed"
+              :aria-label="`Allow sender ${message.sender}`"
+              @click="listSender('allow')"
+            />
+          </UTooltip>
+          <UTooltip text="Add the sender to the global block list">
+            <UButton
+              size="sm"
+              variant="outline"
+              color="neutral"
+              icon="i-lucide-user-round-x"
+              :disabled="busy || message.block_listed"
+              :aria-label="`Block sender ${message.sender}`"
+              @click="listSender('block')"
+            />
+          </UTooltip>
+        </template>
         <UButton
           size="sm"
           variant="outline"

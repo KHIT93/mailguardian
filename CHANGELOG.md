@@ -15,6 +15,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Allow/block lists have their own page now (#256): Allowed and
+  Blocked tabs in the URL, an add-entry slideover that asks what it is
+  (sender, domain, host), its value and who it applies to — global
+  admins may target every domain or the global list, domain admins
+  only their domains, members read. Inline validation covers each
+  entry type; duplicates are rejected by both the client (with the
+  entry's own words) and the backend's 409, and allowing something
+  that is blocked (or vice versa) surfaces a contradiction warning
+  that demands a second, confirming click. Every row says which domain
+  it applies to (the read schema gained `domain_uuid`/`domain_name`),
+  and message views grew "Allow sender" / "Block sender" quick actions.
+  The domain-policy tuning moved to Rules → `/symbols/domain-policies`,
+  correcting the nav label that had pointed at it as "Allow/block
+  lists".
 - Domains and users have real administration pages (#255): the Domains
   table with an add/edit slideover (name and relay-IP validation, names
   normalized to lowercase) and a delete that states what happens to
