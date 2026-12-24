@@ -62,21 +62,6 @@ function markLabel(action: string) {
   if (action === 'reject') return 'Rejected'
   return action
 }
-
-/**
- * Where a threshold label sits: on its own line, starting at its mark.
- * A mark far right would push its label past the card edge, so those
- * labels end at the mark instead (right-anchored) — one label per line
- * keeps tablet and desktop free of the overlaps a single shared row
- * produced.
- */
-function thresholdLabelStyle(value: number) {
-  const position = pct(value)
-  if (position > 70) {
-    return { right: `${Math.max(0, 100 - position)}%` }
-  }
-  return { left: `${position}%` }
-}
 </script>
 
 <template>
@@ -129,21 +114,17 @@ function thresholdLabelStyle(value: number) {
         />
       </div>
 
-      <!-- One threshold per line, anchored to its mark: a single shared
-           row overlaps on tablet and desktop card widths. -->
+      <!-- The threshold legend as one left-aligned block: anchoring each
+           line to its mark staggers them and reads ragged; the track
+           above already shows where the marks sit. -->
       <div class="hidden sm:block space-y-0.5">
-        <div
+        <p
           v-for="mark in marks"
           :key="mark.action"
-          class="relative h-3.5"
+          class="text-[11px] text-muted tabular-nums whitespace-nowrap"
         >
-          <span
-            class="absolute text-[11px] text-muted tabular-nums whitespace-nowrap"
-            :style="thresholdLabelStyle(mark.value)"
-          >
-            {{ markLabel(mark.action) }} ≥ {{ mark.value }}
-          </span>
-        </div>
+          {{ markLabel(mark.action) }} ≥ {{ mark.value }}
+        </p>
       </div>
       <p class="sm:hidden text-[11px] text-muted">
         {{ marks.map(m => `${markLabel(m.action)} ≥ ${m.value}`).join(' · ') }}

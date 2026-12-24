@@ -21,11 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- The score ruler's threshold labels no longer overlap on tablet and
-  desktop: they shared one row whose absolutely-positioned spans
-  collided inside the card; each label now gets its own line anchored
-  to its mark, with marks near the right edge right-anchoring their
-  label so nothing clips the card (found in the post-2.1 UI review).
+- The score ruler's threshold legend reads as one left-aligned block —
+  three stacked lines under the track. The first fix (one row,
+  absolutely positioned) collided its labels; the second (each line
+  anchored to its own mark) staggered them raggedly. Plain alignment
+  wins: the track above already shows where the marks sit. Found in
+  the post-2.1 UI review.
 - Layouts actually apply now: `app.vue` never wrapped `NuxtPage` in
   `NuxtLayout`, so every page rendered bare — the dashboard shell,
   sign-in frame and the old header alike. Found while testing the
