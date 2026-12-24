@@ -72,6 +72,26 @@ integer primary keys stay; this phase changes the public surface only.
 - Deferred: GeoIP enrichment (#235) — optional, needs an external
       MaxMind license key; revisit with demand.
 
+## Phase 2.1 — UI polish & console refinements *(complete)*
+
+The UI/UX review follow-up, tracked in GitHub issues #250–#257.
+
+- [x] UI foundations: theme, type & verdict language — one badge and
+      plain words everywhere, self-hosted fonts, light/dark (#251).
+- [x] App shell & navigation — dashboard sidebar by role, Ctrl/Cmd+K
+      palette, domain switcher, sign-in returns you to your page (#252).
+- [x] Shared patterns: typed API client generated from the OpenAPI
+      schema, one UTable wrapper with server-side everything, URL-state
+      filters, bulk bar, the three list states, seed data with awkward
+      cases (#253).
+- [x] Sign-in & account security screens — first-run admin, TOTP,
+      passkeys, recovery codes shown once (#254).
+- [x] Domains & users administration (#255).
+- [x] Allow & block list management with conflict warnings (#256).
+- [x] Accessibility & quality bar — keyboard, AA contrast in both
+      modes, 44px touch targets, find-and-release verified in a real
+      browser (#257). Automating that flow in CI belongs to Phase 4.
+
 ## Phase 3 — Signal Engine MVP
 
 - [ ] Signal runner as scheduler jobs consuming message metadata from
