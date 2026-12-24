@@ -73,6 +73,17 @@ Conventions and gotchas for developers and AI agents. Complements
 - **npm is the package manager**, pinned via `packageManager` in
   `frontend/package.json`; a preinstall guard rejects yarn/pnpm. Use
   `npm run dev` — never `yarn` — so the lockfile stays authoritative.
+- **The end-to-end browser test** is `frontend/e2e/` under Playwright
+  (`npm run test:e2e`): sign in, find a held message, release it. Run it
+  locally with `scripts/e2e.sh` from the repo root — it brings up a
+  throwaway stack (scratch SQLite seeded with `mgctl seed-demo`, the
+  fake Rspamd worker and fake sendmail from `backend/scripts/` so the
+  release re-scan and requeue succeed, backend on :8010, frontend
+  preview on :3002 — the dev stack's ports stay free) and tears it down
+  afterwards. CI runs the same spec as the `e2e` job against a real
+  PostgreSQL service on the standard ports. The spec waits for the
+  `data-app-ready` marker (`app.vue` sets it on mount) before touching
+  forms — an un-hydrated shell would submit natively.
 
 ## Repository
 

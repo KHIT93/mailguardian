@@ -159,7 +159,7 @@ async function deleteEntry() {
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center gap-3">
-      <h1 class="text-xl font-bold flex-1">Dashboard</h1>
+      <h1 class="text-xl font-bold flex-1">Overview</h1>
       <UButton
         icon="i-lucide-refresh-cw"
         variant="ghost"

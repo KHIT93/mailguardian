@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The find-and-release browser test is automated (#257 follow-up):
+  `frontend/e2e/` under Playwright — sign in, find a held message,
+  release it — wired into CI as the `e2e` job, which brings up a seeded
+  PostgreSQL stack with a fake Rspamd worker and a no-op sendmail
+  (`backend/scripts/`) so the release re-scan and requeue succeed on
+  runners without a mail core. Locally the same flow runs via
+  `scripts/e2e.sh` on throwaway ports (:8010/:3002), leaving the dev
+  stack untouched. `app.vue` marks `<html data-app-ready>` on mount so
+  the test never acts on the un-hydrated shell, and the Overview heading
+  now matches the nav's word.
+
 ### Fixed
 
 - Layouts actually apply now: `app.vue` never wrapped `NuxtPage` in

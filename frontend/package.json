@@ -10,6 +10,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "typecheck": "nuxt typecheck",
+    "test:e2e": "playwright test",
     "generate:api": "uv --directory ../backend run python scripts/dump_openapi.py && openapi-ts -i ../backend/openapi.json -o app/lib/client",
     "postinstall": "nuxt prepare"
   },
@@ -26,6 +27,7 @@
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
     "@iconify-json/lucide": "^1.0.0",
+    "@playwright/test": "^1.66.1",
     "@types/qrcode": "^1.5.6",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.4.4"

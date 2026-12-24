@@ -76,3 +76,90 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  e2e:
+    name: "End-to-end (browser: sign in, find a message, release it)"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: mailguardian
+          POSTGRES_PASSWORD: mailguardian
+          POSTGRES_DB: mg_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mailguardian"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_BACKEND_URL: http://localhost:8000
+      E2E_FRONTEND_URL: http://localhost:3000
+      MG_DATABASE_URL: postgresql+psycopg://mailguardian:mailguardian@localhost:5432/mg_e2e
+      MG_SCHEDULER_ENABLED: "false"
+      MG_SENDMAIL_PATH: ${{ github.workspace }}/backend/scripts/fake_sendmail.sh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --frozen
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Migrate and seed the demo console
+        working-directory: backend
+        run: |
+          uv run alembic upgrade head
+          uv run mgctl seed-demo --messages 60
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Playwright chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the console
+        working-directory: frontend
+        run: npm run build
+
+      - name: Start the fake Rspamd worker
+        run: python3 backend/scripts/fake_rspamd.py &
+
+      - name: Start the backend
+        working-directory: backend
+        run: |
+          uv run uvicorn mailguardian.main:app --port 8000 &
+          curl -fs --retry 20 --retry-delay 2 --retry-connrefused \
+            http://localhost:8000/api/v1/health >/dev/null
+
+      - name: Browser test
+        working-directory: frontend
+        run: npx playwright test
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: frontend/test-results
+          retention-days: 7

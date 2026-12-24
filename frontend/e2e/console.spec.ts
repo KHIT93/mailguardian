@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test'
+
+// The quality bar from #257, as an automated browser test: sign in,
+// find a message, release it. Runs against a seeded backend — the
+// demo administrator and the held "Verify your PayPal" message come
+// from `mgctl seed-demo` (see the e2e job in CI and scripts/e2e.sh).
+
+test('sign in, find a message, release it', async ({ page }) => {
+  // Surface client-side errors when this test fails.
+  page.on('pageerror', error => console.log('PAGEERROR:', error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') console.log('CONSOLE:', message.text())
+  })
+
+  // --- sign in ---------------------------------------------------------
+  await page.goto('/login')
+  // Fill and click only once Nuxt has mounted: before hydration the
+  // submit button would fire a native form GET instead of the handler.
+  // app.vue marks <html> with data-app-ready on mount.
+  await page.waitForFunction(
+    () => document.documentElement.dataset.appReady === 'true',
+  )
+  await page.getByPlaceholder('Email').fill('admin@demo.example')
+  await page.getByPlaceholder('Password').fill('mailguardian-demo')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+
+  // the administrator lands on the Overview with the role navigation
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+
+  // The sidebar gains its admin items once /auth/me resolves; wait for
+  // the settled navigation — clicking mid-render misplaces the pointer.
+  await expect(
+    page.getByRole('link', { name: 'Overview', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Audit log', exact: true })).toBeVisible()
+
+  // --- find a held message ---------------------------------------------
+  await page.getByRole('link', { name: 'Quarantine', exact: true }).click()
+  await expect(page).toHaveURL(/\/quarantine$/)
+  await expect(
+    page.getByPlaceholder('Search sender, subject, recipient, queue id…'),
+  ).toBeVisible()
+
+  await page
+    .getByPlaceholder('Search sender, subject, recipient, queue id…')
+    .fill('Verify your PayPal')
+  await expect(page.getByText('Verify your PayPal account now')).toBeVisible()
+
+  // --- open it and release after the built-in re-scan -------------------
+  // the quarantine rows link through their Open detail action
+  await page
+    .getByRole('link', { name: /Open detail for message from paypa1/ })
+    .click()
+  await expect(page).toHaveURL(/\/messages\//)
+  await expect(page.getByRole('button', { name: 'Mark spam' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Release', exact: true }).click()
+  await expect(page.getByText('Released and re-scanned')).toBeVisible()
+  // one released badge from the message, one more from the transport
+  // entry the release wrote — either way, the state is visible
+  await expect(page.getByText('released', { exact: true }).first()).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Release', exact: true }),
+  ).toBeHidden()
+})
