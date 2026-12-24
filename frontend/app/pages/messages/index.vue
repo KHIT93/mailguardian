@@ -322,7 +322,7 @@ const dayOf = computed(() => {
           >
             <template #received_at-cell="{ row }">
               <div class="text-sm">
-                <span v-if="dayOf[row.original.uuid]" class="block text-[11px] uppercase font-semibold text-dimmed">
+                <span v-if="dayOf[row.original.uuid]" class="block text-[11px] uppercase font-semibold text-muted">
                   {{ dayOf[row.original.uuid] }}
                 </span>
                 <span class="text-muted">{{ fmtDate(row.original.received_at) }}</span>

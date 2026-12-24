@@ -13,3 +13,54 @@
   --font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, SFMono-Regular,
     monospace;
 }
+
+/* --- Accessibility bar (#257) --- */
+
+/* Light mode's dimmed text is neutral-400 — 2.6:1 on white, failing
+   even the 3:1 graphics bar. Nuxt UI already maps dark-mode dimmed to
+   the 500 shade; light mode follows suit. */
+:root {
+  --ui-text-dimmed: var(--color-slate-500);
+}
+
+/* Touch targets of at least 44px on touch-primary devices; desktop
+   density is untouched. */
+@media (pointer: coarse) {
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  [role="checkbox"]:not(:disabled),
+  [role="radio"]:not(:disabled),
+  [role="switch"]:not(:disabled),
+  [role="tab"],
+  [role="combobox"]:not(:disabled),
+  a:is([data-slot="button"], [data-slot="link"]):not(:disabled),
+  input:is([type="checkbox"], [type="radio"]):not(:disabled) {
+    min-height: 44px;
+  }
+}
+
+/* A visible focus for anything the framework styles did not cover;
+   never removes the ring, only strengthens it. */
+:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+/* Keyboard users land in the content, not the sidebar. */
+.skip-to-content {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  border-radius: var(--ui-radius);
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow-sm);
+  transform: translateY(-200%);
+  transition: transform 0.15s ease-out;
+}
+
+.skip-to-content:focus-visible {
+  transform: translateY(0);
+}

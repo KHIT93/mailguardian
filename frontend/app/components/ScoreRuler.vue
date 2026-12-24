@@ -118,13 +118,13 @@ function markLabel(action: string) {
         <span
           v-for="mark in marks"
           :key="mark.action"
-          class="absolute text-[11px] text-dimmed tabular-nums whitespace-nowrap"
+          class="absolute text-[11px] text-muted tabular-nums whitespace-nowrap"
           :style="{ left: `${pct(mark.value)}%`, transform: 'translateX(-50%)' }"
         >
           {{ markLabel(mark.action) }} ≥ {{ mark.value }}
         </span>
       </div>
-      <p class="sm:hidden text-[11px] text-dimmed">
+      <p class="sm:hidden text-[11px] text-muted">
         {{ marks.map(m => `${markLabel(m.action)} ≥ ${m.value}`).join(' · ') }}
       </p>
     </div>

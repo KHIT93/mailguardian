@@ -342,7 +342,7 @@ const columns = [
         @retry="refresh()"
       >
         <template #email-cell="{ row }">
-          <div class="text-sm truncate" :class="row.original.is_active ? '' : 'text-dimmed line-through'">
+          <div class="text-sm truncate" :class="row.original.is_active ? '' : 'text-muted line-through'">
             {{ row.original.email }}
           </div>
         </template>
@@ -367,7 +367,7 @@ const columns = [
           <div class="flex gap-1">
             <UTooltip text="Authenticator enabled">
               <UIcon
-                :class="row.original.totp_enabled ? 'text-success' : 'text-dimmed'"
+                :class="row.original.totp_enabled ? 'text-success' : 'text-muted'"
                 name="i-lucide-smartphone"
               />
             </UTooltip>

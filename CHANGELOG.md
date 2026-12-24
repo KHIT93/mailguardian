@@ -15,6 +15,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The accessibility bar is met (#257): light mode's dimmed token was
+  2.6:1 on white — below even the 3:1 graphics bar — and now follows
+  dark mode's 500 shade, with the handful of real-text usages moved to
+  the muted tone; both modes measure AA for text (verified by
+  computing WCAG ratios from the live theme). Keyboard users get a
+  skip-to-content link leading the DOM (Tab → Enter lands in the
+  content) and every interactive element carries a visible focus ring
+  (a global `:focus-visible` outline backs the component styles).
+  Touch-first devices get ≥44px targets via a `pointer: coarse` rule
+  that leaves desktop density alone. Verdicts never rely on color
+  alone (icons from the shared badge), phones stack message rows with
+  labeled fields linking to the release flow, and the full bar — sign
+  in, find a message, release it — was walked end to end in a real
+  browser against a seeded console (fake sendmail + a scratch Rspamd
+  worker answered the re-scan).
 - Allow/block lists have their own page now (#256): Allowed and
   Blocked tabs in the URL, an add-entry slideover that asks what it is
   (sender, domain, host), its value and who it applies to — global

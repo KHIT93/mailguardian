@@ -74,6 +74,8 @@ const searchGroups = computed(() => [...messageGroups, ...pageGroups.value])
 
 <template>
   <UDashboardGroup>
+    <!-- The keyboard comes first: the skip link leads the DOM. -->
+    <a href="#main-content" class="skip-to-content text-sm font-semibold">Skip to content</a>
     <AppSidebar />
 
     <UDashboardPanel id="main" :min-size="60">
@@ -86,7 +88,7 @@ const searchGroups = computed(() => [...messageGroups, ...pageGroups.value])
       </template>
 
       <template #body>
-        <div class="p-4 sm:p-6 w-full max-w-5xl mx-auto">
+        <div id="main-content" tabindex="-1" class="p-4 sm:p-6 w-full max-w-5xl mx-auto focus:outline-none">
           <slot />
         </div>
       </template>
