@@ -5,11 +5,15 @@
 // Failures never reveal whether an account exists.
 //
 // Layout per the phase 2.1 UI review: a two-panel card (brand + form),
-// the hostname as subtitle, inline field validation, show/hide password,
-// and the passkey offered only where the browser can use one.
+// the hostname as subtitle, show/hide password, and the passkey offered
+// only where the browser can use one. Validation is declared as zod
+// schemas (#259) — UForm speaks Standard Schema natively — and server
+// failures arrive through the shared apiFormErrors adapter: 422s inline
+// under the offending field, everything else as the alert above.
 
 import type { FormError } from '@nuxt/ui'
 import { startAuthentication } from '@simplewebauthn/browser'
+import { z } from 'zod'
 import {
   bootstrapApiV1AuthBootstrapPost,
   firstRunApiV1AuthFirstRunGet,
@@ -54,24 +58,23 @@ onMounted(() => {
 })
 
 // --- the first-run "create admin" screen ----------------------------------
-const adminEmail = ref('')
-const adminName = ref('')
-const adminPassword = ref('')
-const adminConfirm = ref('')
+const admin = reactive({ email: '', name: '', password: '', confirm: '' })
+const BootstrapSchema = z.object({
+  email: z.email('Enter your email address.'),
+  name: z.string(),
+  password: z.string().min(8, 'Use at least 8 characters.'),
+  confirm: z.string(),
+}).refine(v => v.password === v.confirm, { path: ['confirm'], error: 'The passwords do not match.' })
 
 async function createAdmin() {
-  if (adminPassword.value !== adminConfirm.value) {
-    error.value = 'The passwords do not match'
-    return
-  }
   pending.value = 'bootstrap'
   error.value = null
   try {
     const result = await bootstrapApiV1AuthBootstrapPost({
       body: {
-        email: adminEmail.value,
-        password: adminPassword.value,
-        ...(adminName.value ? { name: adminName.value } : {}),
+        email: admin.email,
+        password: admin.password,
+        ...(admin.name ? { name: admin.name } : {}),
       },
     })
     if (result.error || !result.data) throw result.error
@@ -79,8 +82,9 @@ async function createAdmin() {
     toast.add({ title: 'Welcome to MailGuardian', color: 'success' })
     await navigateTo('/dashboard', { replace: true })
   } catch (err: unknown) {
-    const detail = (err as { data?: { detail?: string } })?.data?.detail
-    error.value = detail || 'Could not create the administrator'
+    const { fields, message } = apiFormErrors(err, 'Could not create the administrator')
+    error.value = message
+    if (fields.length) bootstrapForm.value?.setErrors(fields)
   } finally {
     pending.value = null
   }
@@ -91,33 +95,34 @@ async function createAdmin() {
 // backend answers `mfa_required`, and the second call resubmits both plus
 // the TOTP or recovery code.
 const state = reactive({ email: '', password: '' })
+const PasswordSchema = z.object({
+  email: z.email('Enter your email address.'),
+  password: z.string().min(1, 'Enter your password.'),
+})
 const totpDigits = ref<(number | undefined)[]>([])
 const totpCode = computed(() => totpDigits.value.map(d => d ?? '').join(''))
 const useRecovery = ref(false)
 const recoveryCode = ref('')
 const mfaRequired = ref(false)
 
-function validatePassword(s: Partial<typeof state>): FormError[] {
-  const errors: FormError[] = []
-  if (!s.email?.includes('@')) errors.push({ name: 'email', message: 'Enter your email address.' })
-  if (!s.password) errors.push({ name: 'password', message: 'Enter your password.' })
-  return errors
-}
-
+// The code step validates whichever input it is showing — two schemas
+// beat one discriminated union for a two-line switch.
 const codeState = computed(() => ({
   code: useRecovery.value ? recoveryCode.value : totpCode.value,
 }))
+const TotpSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
+})
+const RecoveryCodeSchema = z.object({
+  code: z.string().trim().min(1, 'Enter a recovery code.'),
+})
+const codeSchema = computed(() => (useRecovery.value ? RecoveryCodeSchema : TotpSchema))
 
-function validateCode(s: Partial<{ code: string }>): FormError[] {
-  if (useRecovery.value) {
-    return s.code?.trim()
-      ? []
-      : [{ name: 'code', message: 'Enter a recovery code.' }]
-  }
-  return /^\d{6}$/.test(s.code ?? '')
-    ? []
-    : [{ name: 'code', message: 'Enter the 6-digit code.' }]
-}
+// The forms' exposed API — server-side 422s land inline through these.
+type FormApi = { setErrors: (errors: FormError[]) => void }
+const bootstrapForm = ref<FormApi | null>(null)
+const passwordForm = ref<FormApi | null>(null)
+const codeForm = ref<FormApi | null>(null)
 
 async function submit() {
   pending.value = mfaRequired.value ? 'code' : 'password'
@@ -140,7 +145,9 @@ async function submit() {
         mfaRequired.value = true
         return
       }
-      error.value = detail?.message || 'Invalid email or password'
+      const { fields, message } = apiFormErrors(result.error, 'Invalid email or password')
+      error.value = message
+      if (fields.length) (mfaRequired.value ? codeForm.value : passwordForm.value)?.setErrors(fields)
       return
     }
     await signInAs(result.data)
@@ -175,10 +182,11 @@ async function passkeyLogin() {
     // The person dismissed the browser's passkey prompt — not an error.
     const name = (err as { name?: string })?.name
     if (name === 'NotAllowedError' || name === 'AbortError') return
-    const detail = (err as { data?: { detail?: string } })?.data?.detail
+    const { fields, message } = apiFormErrors(err, 'Passkey sign-in failed')
     // The backend answers identically for unknown accounts and
     // passkey-less ones — nothing here reveals which one failed.
-    error.value = detail || 'Passkey sign-in failed'
+    error.value = message
+    if (fields.length) passwordForm.value?.setErrors(fields)
   } finally {
     pending.value = null
   }
@@ -239,40 +247,26 @@ function toggleRecovery() {
         <UAlert v-if="error" role="alert" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="error" />
 
         <!-- First run: create the initial administrator -->
-        <form v-if="needsBootstrap" class="flex flex-col gap-5" @submit.prevent="createAdmin">
-          <UFormField label="Email">
-            <UInput
-              v-model="adminEmail"
-              type="email"
-              size="xl"
-              class="w-full"
-              autocomplete="username"
-              required
-            />
+        <UForm
+          v-if="needsBootstrap"
+          ref="bootstrapForm"
+          :schema="BootstrapSchema"
+          :state="admin"
+          class="flex flex-col gap-5"
+          @submit="createAdmin"
+          @error="error = null"
+        >
+          <UFormField name="email" label="Email">
+            <UInput v-model="admin.email" type="email" size="xl" class="w-full" autocomplete="username" />
           </UFormField>
-          <UFormField label="Your name (optional)">
-            <UInput v-model="adminName" size="xl" class="w-full" autocomplete="name" />
+          <UFormField name="name" label="Your name (optional)">
+            <UInput v-model="admin.name" size="xl" class="w-full" autocomplete="name" />
           </UFormField>
-          <UFormField label="Password" hint="At least 8 characters">
-            <UInput
-              v-model="adminPassword"
-              type="password"
-              size="xl"
-              class="w-full"
-              autocomplete="new-password"
-              :minlength="8"
-              required
-            />
+          <UFormField name="password" label="Password" hint="At least 8 characters">
+            <UInput v-model="admin.password" type="password" size="xl" class="w-full" autocomplete="new-password" />
           </UFormField>
-          <UFormField label="Confirm password">
-            <UInput
-              v-model="adminConfirm"
-              type="password"
-              size="xl"
-              class="w-full"
-              autocomplete="new-password"
-              required
-            />
+          <UFormField name="confirm" label="Confirm password">
+            <UInput v-model="admin.confirm" type="password" size="xl" class="w-full" autocomplete="new-password" />
           </UFormField>
           <UButton
             type="submit"
@@ -283,16 +277,18 @@ function toggleRecovery() {
           >
             Create administrator
           </UButton>
-        </form>
+        </UForm>
 
         <!-- Sign-in, password step -->
         <UForm
           v-else-if="!mfaRequired"
           key="password"
+          ref="passwordForm"
           :state="state"
-          :validate="validatePassword"
+          :schema="PasswordSchema"
           class="flex flex-col gap-5"
           @submit="submit"
+          @error="error = null"
         >
           <UFormField name="email" label="Email">
             <UInput v-model="state.email" type="email" size="xl" class="w-full" autocomplete="username" autofocus />
@@ -347,10 +343,12 @@ function toggleRecovery() {
         <UForm
           v-else
           key="code"
+          ref="codeForm"
           :state="codeState"
-          :validate="validateCode"
+          :schema="codeSchema"
           class="flex flex-col gap-5"
           @submit="submit"
+          @error="error = null"
         >
           <UFormField v-if="!useRecovery" name="code" label="Code from your authenticator app">
             <UPinInput
