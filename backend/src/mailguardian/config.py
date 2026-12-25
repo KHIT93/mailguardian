@@ -96,6 +96,15 @@ class Settings(BaseSettings):
     postsuper_path: str = "/usr/sbin/postsuper"
     clamscan_path: str = "clamscan"
 
+    # GeoIP enrichment (#235): optional and fully local. The MaxMind
+    # GeoLite2 Country database is fetched on a schedule (or on demand
+    # via `mgctl geoip-update`) and read from disk — lookups never
+    # touch the network. No license key, no feature.
+    geoip_enabled: bool = False
+    geoip_license_key: str | None = None
+    geoip_db_path: str = "var/geoip/GeoLite2-Country.mmdb"
+    geoip_update_interval_seconds: int = 7 * 24 * 3600  # GeoLite2 refreshes weekly
+
     # Scheduler
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30

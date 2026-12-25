@@ -63,6 +63,22 @@ export type BootstrapRequest = {
 };
 
 /**
+ * CountryStats
+ *
+ * Where mail came from over a window (#235, local GeoIP lookups).
+ */
+export type CountryStats = {
+    /**
+     * Country
+     */
+    country: string;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * DomainCreate
  *
  * Administrator creating a mail domain.
@@ -669,6 +685,10 @@ export type MessageRead = {
      * Stored
      */
     stored: boolean;
+    /**
+     * Client Country
+     */
+    client_country?: string | null;
 };
 
 /**
@@ -3063,6 +3083,42 @@ export type ByDomainApiV1StatsDomainsGetResponses = {
 };
 
 export type ByDomainApiV1StatsDomainsGetResponse = ByDomainApiV1StatsDomainsGetResponses[keyof ByDomainApiV1StatsDomainsGetResponses];
+
+export type CountriesApiV1StatsCountriesGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         */
+        days?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/stats/countries';
+};
+
+export type CountriesApiV1StatsCountriesGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CountriesApiV1StatsCountriesGetError = CountriesApiV1StatsCountriesGetErrors[keyof CountriesApiV1StatsCountriesGetErrors];
+
+export type CountriesApiV1StatsCountriesGetResponses = {
+    /**
+     * Response Countries Api V1 Stats Countries Get
+     *
+     * Successful Response
+     */
+    200: Array<CountryStats>;
+};
+
+export type CountriesApiV1StatsCountriesGetResponse = CountriesApiV1StatsCountriesGetResponses[keyof CountriesApiV1StatsCountriesGetResponses];
 
 export type SymbolBreakdownApiV1StatsSymbolsGetData = {
     body?: never;

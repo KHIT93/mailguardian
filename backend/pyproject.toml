@@ -14,6 +14,7 @@ dependencies = [
     "fastapi[standard]>=0.168.3",
     "greenlet>=3.5.6",
     "lxml[html-clean]>=6.2.1",
+    "maxminddb>=3.3.0",
     "psycopg[binary]>=3.3.10",
     "purepythonmilter>=0.0.1",
     "pydantic-settings>=2.16.4",

@@ -16,6 +16,7 @@ from that_depends import BaseContainer, providers
 from that_depends.providers.context_resources import ContextScopes
 
 from mailguardian.config import Settings, get_settings
+from mailguardian.services.geoip import GeoIPService
 from mailguardian.services.rspamd import RspamdClient, make_rspamd_client
 
 
@@ -62,6 +63,19 @@ def build_redis_client(settings: Settings) -> Redis:
     return Redis.from_url(settings.redis_url, decode_responses=True)
 
 
+def build_geoip_service(settings: Settings) -> GeoIPService:
+    """One GeoIP service for the process (#235).
+
+    A singleton: the mmdb reader opens once and survives; the scheduler
+    task reloads it after each database refresh.
+    """
+    return GeoIPService(
+        settings.geoip_db_path,
+        enabled=settings.geoip_enabled,
+        license_key=settings.geoip_license_key,
+    )
+
+
 class CoreContainer(BaseContainer):
     """Everything the application is wired from."""
 
@@ -75,3 +89,4 @@ class CoreContainer(BaseContainer):
         build_rspamd_controller_client, settings
     )
     redis_client = providers.Factory(build_redis_client, settings)
+    geoip_service = providers.Singleton(build_geoip_service, settings)

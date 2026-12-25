@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  CountryStats,
   DomainStats,
   SymbolStats,
   VerdictBreakdown,
@@ -37,6 +38,13 @@ const { data: domains } = await useAsyncData<DomainStats[]>(
   () => apiFetch<DomainStats[]>('/api/v1/stats/domains', { query: query.value }),
   { server: false, lazy: true, watch: [query] },
 )
+// Sender geography (#235): empty while local GeoIP is off — the card
+// simply stays hidden instead of showing an empty frame.
+const { data: countries } = await useAsyncData<CountryStats[]>(
+  'report-countries',
+  () => apiFetch<CountryStats[]>('/api/v1/stats/countries', { query: query.value }),
+  { server: false, lazy: true, watch: [query] },
+)
 
 const volumeMax = computed(() =>
   Math.max(1, ...(volumes.value || []).map(p => p.total)),
@@ -46,6 +54,9 @@ const verdictTotal = computed(() =>
 )
 const symbolMax = computed(() =>
   Math.max(1, ...(symbols.value || []).map(s => s.count)),
+)
+const countryMax = computed(() =>
+  Math.max(1, ...(countries.value || []).map(c => c.count)),
 )
 
 // Bar colors follow the verdict language (#251): neutral for clean mail,
@@ -172,6 +183,31 @@ function fmtDate(value: string) {
         </div>
       </UCard>
     </div>
+
+    <!-- Where mail came from (only when local GeoIP answers, #235) -->
+    <UCard v-if="countries && countries.length > 0">
+      <template #header>
+        <span class="font-semibold text-sm">Where mail came from</span>
+      </template>
+      <div class="divide-y divide-default">
+        <div
+          v-for="entry in countries"
+          :key="entry.country"
+          class="flex items-center gap-3 py-2"
+        >
+          <div class="w-24 shrink-0">
+            <div class="h-2.5 rounded-full bg-default overflow-hidden">
+              <div
+                class="h-full rounded-full bg-primary"
+                :style="{ width: `${(entry.count / countryMax) * 100}%` }"
+              />
+            </div>
+          </div>
+          <span class="text-sm font-mono flex-1">{{ entry.country }}</span>
+          <span class="text-sm text-muted tabular-nums">{{ entry.count }} messages</span>
+        </div>
+      </div>
+    </UCard>
 
     <!-- Per-domain views -->
     <UCard :ui="{ body: 'p-0 sm:p-0' }">

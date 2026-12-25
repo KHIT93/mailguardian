@@ -60,3 +60,10 @@ class SymbolStats(BaseModel):
     symbol: str
     count: int
     total_score: float
+
+
+class CountryStats(BaseModel):
+    """Where mail came from over a window (#235, local GeoIP lookups)."""
+
+    country: str
+    count: int

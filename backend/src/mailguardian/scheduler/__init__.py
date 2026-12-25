@@ -108,6 +108,12 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
             interval_seconds=30,
             payload={"path": settings.rspamd_log_path, "offset": 0},
         )
+    if settings.geoip_enabled and settings.geoip_license_key:
+        await ensure_task(
+            session,
+            "geoip.update",
+            interval_seconds=settings.geoip_update_interval_seconds,
+        )
 
 
 async def ensure_task(
@@ -188,6 +194,20 @@ async def policy_sync(
     finally:
         await redis.aclose()
     return {"last_summary": summary}
+
+
+@register("geoip.update")
+async def geoip_update(
+    _session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Refresh the local GeoLite2 Country database (#235).
+
+    Only the download talks to the network; lookups stay on-disk. The
+    refresh timestamp is persisted as the task payload.
+    """
+    service = await CoreContainer.geoip_service()
+    path = await service.download()
+    return {**payload, "last_download": utcnow().isoformat(), "db_path": str(path)}
 
 
 async def _read_new_lines(path: Path, offset: int) -> tuple[list[str], int]:

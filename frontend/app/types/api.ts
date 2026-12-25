@@ -18,6 +18,8 @@ export interface MessageRead {
   released_at: string | null
   postfix_queue_id: string | null
   stored: boolean
+  // Sender geography (#235): null unless local GeoIP is enabled
+  client_country?: string | null
 }
 
 export interface MessageHeaderRead {
@@ -228,5 +230,10 @@ export interface SymbolStats {
   symbol: string
   count: number
   total_score: number
+}
+
+export interface CountryStats {
+  country: string
+  count: number
 }
 

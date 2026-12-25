@@ -94,6 +94,23 @@ def policy_sync() -> None:
     asyncio.run(_run())
 
 
+@app.command("geoip-update")
+def geoip_update() -> None:
+    """Fetch the GeoLite2 Country database now (#235, on-demand path).
+
+    Needs MG_GEOIP_LICENSE_KEY; the scheduler's geoip.update task does
+    the same fetch on its interval.
+    """
+
+    async def _run() -> None:
+        async with container_context(CoreContainer):
+            service = await CoreContainer.geoip_service()
+            path = await service.download()
+        typer.echo(f"GeoIP database saved to {path}")
+
+    asyncio.run(_run())
+
+
 @app.command("seed-demo")
 def seed_demo(
     messages: int = typer.Option(

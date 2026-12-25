@@ -8,6 +8,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+# MessageRead fields the model does not carry; the routes fill them.
+_ROUTE_FILLED_FIELDS = ("stored", "client_country")
+
 
 class MessageRead(BaseModel):
     """A registered message as shown in lists."""
@@ -33,13 +36,16 @@ class MessageRead(BaseModel):
     released_at: datetime | None
     postfix_queue_id: str | None
     stored: bool
+    # Sender geography (#235): filled by the route from the local GeoIP
+    # database; None whenever the feature is off or the IP is unknown.
+    client_country: str | None = None
 
     @classmethod
     def from_message(cls, message) -> "MessageRead":  # noqa: ANN001
         data = {
             field: getattr(message, field)
             for field in cls.model_fields
-            if field != "stored"
+            if field not in _ROUTE_FILLED_FIELDS
         }
         data["stored"] = message.stored_path is not None
         return cls(**data)

@@ -18,6 +18,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from mailguardian.models import User, UserDomain, UserSession
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_token
+from mailguardian.services.geoip import GeoIPService
 from mailguardian.services.rspamd import RspamdClient
 from mailguardian.utils import utcnow
 
@@ -91,6 +92,10 @@ async def get_redis_client() -> AsyncIterator[Redis]:
 
 
 RedisClientDep = Annotated[Redis, Depends(get_redis_client)]
+
+# The process-wide GeoIP service (#235): resolves nothing unless the
+# feature is enabled and a local database file exists.
+GeoIPDep = Annotated[GeoIPService, Depends(CoreContainer.geoip_service)]
 
 
 async def get_current_user(

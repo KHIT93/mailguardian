@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import and_, case, func
 from sqlmodel import select
 
-from mailguardian.api.deps import AdminUserDep, DomainScopeDep, SessionDep
+from mailguardian.api.deps import AdminUserDep, DomainScopeDep, GeoIPDep, SessionDep
 from mailguardian.models import (
     Domain,
     Message,
@@ -16,6 +16,7 @@ from mailguardian.models import (
     User,
 )
 from mailguardian.schemas.stats import (
+    CountryStats,
     DomainStats,
     HourPoint,
     StatsSummary,
@@ -211,6 +212,45 @@ async def by_domain(
         )
         for domain_uuid, domain_name, total, quarantined in rows.all()
     ]
+
+
+@router.get("/countries")
+async def countries(
+    scope: DomainScopeDep,
+    session: SessionDep,
+    geoip: GeoIPDep,
+    days: int = Query(default=7, ge=1, le=90),
+    limit: int = Query(default=10, ge=1, le=50),
+) -> list[CountryStats]:
+    """Where mail came from: top sender countries over the window (#235).
+
+    The heaviest client IPs are grouped in SQL, then resolved to
+    countries through the local GeoIP database and aggregated. Without
+    the feature the endpoint answers empty rather than guessing.
+    """
+    _require_reports(scope)
+    if not (geoip.enabled and geoip.available):
+        return []
+    cutoff = utcnow() - timedelta(days=days)
+    query = (
+        select(Message.client_ip, func.count())
+        .where(Message.created_at >= cutoff)
+        .where(Message.client_ip.is_not(None))
+        .group_by(Message.client_ip)
+        .order_by(func.count().desc())  # type: ignore[attr-defined]
+        .limit(500)
+    )
+    condition = _reports_condition(scope)
+    if condition is not None:
+        query = query.where(condition)
+    rows = await session.exec(query)
+    totals: dict[str, int] = {}
+    for client_ip, count in rows.all():
+        country = geoip.country(client_ip)
+        if country:
+            totals[country] = totals.get(country, 0) + int(count)
+    ranked = sorted(totals.items(), key=lambda item: (-item[1], item[0]))[:limit]
+    return [CountryStats(country=country, count=count) for country, count in ranked]
 
 
 @router.get("/symbols")

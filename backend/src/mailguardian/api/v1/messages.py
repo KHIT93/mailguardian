@@ -16,6 +16,7 @@ from mailguardian.api.deps import (
     CurrentUserDep,
     DomainScope,
     DomainScopeDep,
+    GeoIPDep,
     RspamdClientDep,
     RspamdControllerDep,
     SessionDep,
@@ -46,6 +47,16 @@ from mailguardian.services import delivery, ingestion
 from mailguardian.utils import utcnow
 
 router = APIRouter(prefix="/messages", tags=["messages"])
+
+
+def _with_country(geoip: GeoIPDep, item: MessageRead) -> MessageRead:
+    """Fill one item's sender geography from the local GeoIP database.
+
+    A microsecond mmap read; absent databases leave the field None and
+    the console simply shows no country (#235).
+    """
+    item.client_country = geoip.country(item.client_ip)
+    return item
 
 _HTML_CLEANER = Cleaner(
     scripts=True,
@@ -103,6 +114,7 @@ def _search_condition(search: str):
 async def list_messages(
     scope: DomainScopeDep,
     session: SessionDep,
+    geoip: GeoIPDep,
     verdict: str | None = None,
     domain_uuid: uuidlib.UUID | None = None,
     search: str | None = None,
@@ -171,7 +183,7 @@ async def list_messages(
     total = (await session.exec(count_query)).one()
     messages = (await session.exec(query.offset(offset).limit(limit))).all()
     return MessagePage(
-        items=[MessageRead.from_message(m) for m in messages],
+        items=[_with_country(geoip, MessageRead.from_message(m)) for m in messages],
         total=int(total),
         limit=limit,
         offset=offset,
@@ -180,7 +192,8 @@ async def list_messages(
 
 @router.get("/{message_uuid}")
 async def get_message(
-    message_uuid: uuidlib.UUID, scope: DomainScopeDep, session: SessionDep
+    message_uuid: uuidlib.UUID, scope: DomainScopeDep, session: SessionDep,
+    geoip: GeoIPDep,
 ) -> MessageDetail:
     """Everything about one message."""
     message = await _get_message_or_404(session, message_uuid, scope)
@@ -211,7 +224,7 @@ async def get_message(
         )
     ).all()
     return MessageDetail(
-        message=MessageRead.from_message(message),
+        message=_with_country(geoip, MessageRead.from_message(message)),
         headers=[MessageHeaderRead.model_validate(h) for h in headers],
         scan_reports=[MessageScanReportRead.model_validate(r) for r in scan_reports],
         rbl_reports=[MessageRblRead.model_validate(r) for r in rbl_reports],

@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Sender geography, looked up locally (#235): the optional GeoIP
+  enrichment reads a MaxMind GeoLite2 Country database from disk —
+  lookups never touch the network. `MG_GEOIP_ENABLED` plus a free
+  MaxMind license key turn it on; the `geoip.update` scheduler task
+  refreshes the database weekly (GeoLite2's cadence) and
+  `mgctl geoip-update` fetches on demand. The download stages and
+  swaps the file atomically, the reader reloads after each refresh,
+  and private/loopback/malformed addresses resolve to nothing. Message
+  lists and the message detail carry `client_country` (the detail view
+  shows it beside the sender IP), Reports gains a "Where mail came
+  from" card (`/stats/countries` — heaviest client IPs grouped in SQL,
+  countries resolved in the service), and both stay completely quiet
+  while the feature is off. The issue's ipinfo.io alternative was
+  dropped: a cloud lookup per message would break the local-only
+  rule. Verified end to end in a browser against a locally generated
+  test database — including the demo seed's TEST-NET addresses
+  correctly resolving to nothing.
 - The find-and-release browser test is automated (#257 follow-up):
   `frontend/e2e/` under Playwright — sign in, find a held message,
   release it — wired into CI as the `e2e` job, which brings up a seeded

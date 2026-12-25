@@ -197,7 +197,9 @@ const headersOpen = ref(false)
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">From</p>
         <p class="truncate">{{ message.sender || '—' }}</p>
-        <p class="text-xs text-muted truncate mt-1 font-mono">{{ message.client_ip || '' }}</p>
+        <p class="text-xs text-muted truncate mt-1 font-mono">
+          {{ message.client_ip || '' }}<span v-if="message.client_ip && message.client_country"> · {{ message.client_country }}</span>
+        </p>
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">To</p>
