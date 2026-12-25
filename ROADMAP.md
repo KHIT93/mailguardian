@@ -97,8 +97,9 @@ The UI/UX review follow-up, tracked in GitHub issues #250–#257.
 - [x] Signal runner as scheduler jobs consuming message metadata from
       Postgres; every signal: name, score contribution, human-readable
       explanation (#237).
-- [ ] MVP signals: first-contact sender/domain, volume/timing anomaly,
-      auth-conflict (SPF/DKIM/DMARC pass with behavioral markers off).
+- [x] MVP signals: first-contact sender/domain, volume/timing anomaly,
+      auth-conflict (SPF/DKIM/DMARC pass with behavioral markers off)
+      (#238).
 - [ ] Additive-only impact path — the runner maintains trust/baseline
       state in Postgres and the milter consults it at decision time;
       fully local heuristics, no cloud API ever (ONNX deferred until a

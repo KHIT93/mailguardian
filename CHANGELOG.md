@@ -8,6 +8,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The three MVP signals fire (#238): first-contact, volume burst and
+  auth-conflict register against the #237 framework
+  (`services/signal_defs.py`). First-contact marks a sender with no
+  trust history for the receiving domain (0.5). Volume-burst compares
+  the sender's last hour against its usual pace — at least five
+  messages and six times the baseline, floored at a mail every four
+  hours — with the numbers quoted in the explanation (1.0).
+  Auth-conflict is the composite the phase decisions defined: SPF,
+  DKIM and an aligned DMARC pass while first-contact fired — the
+  spoofed or newly-compromised-mailbox shape (1.5, consuming the
+  first-contact result through `depends_on`). All three together reach
+  exactly the default `MG_SIGNALS_MAX_WEIGHT`; the pass symbols accept
+  both Rspamd's `R_SPF_ALLOW`/`R_DKIM_ALLOW` spellings and the
+  unprefixed variants. Marking a message spam/ham now teaches two
+  teachers: Rspamd's Bayes and the trust DB — `learned_spam`/
+  `learned_ham` ride on the sender's trust row, and the first-contact
+  explanation quotes them. `mgctl seed-demo` grows signal-awkward
+  traffic — a calm regular with a week of history, an alert sender
+  bursting nine messages in half an hour, a brand-new correspondent
+  and a fully authenticated stranger — and runs the real engine over
+  it in production order (fold history, register and consult before
+  the runner has seen the message, fold the rest), so the coming panel
+  (#239) has honest rows: the flagship shows Rspamd's deliver at 3.0
+  adjusted to quarantine by +2.0 of signals, verified end to end
+  against the real dev database. Timestamp comparisons normalize
+  through `utils.as_aware` — a session's identity map can hold naive
+  and aware flavors mixed on SQLite (the CONVENTIONS dialect trap).
 - The Signal Engine's skeleton runs (#237): a `services/signals`
   framework holding the per-signal contract — name, score
   contribution, human-readable explanation, plus optional

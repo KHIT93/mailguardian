@@ -3,12 +3,17 @@
 The awkward cases are the point (#253): messages with long subjects,
 empty senders, lookalike domains, unicode, unscanned mail, released
 quarantine, learned marks, transport entries and stored EML files — so
-UI work does not wait for the milter (#222). Development tooling only;
-never run against a production database.
+UI work does not wait for the milter (#222). Since #238 the seed also
+builds signal-awkward traffic (first-contact senders, a volume burst,
+a fully authenticated stranger) and runs the real Signal Engine over
+it, so the signals panel (#239) has honest content. Development
+tooling only; never run against a production database.
 """
 
 import random
 from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -24,8 +29,16 @@ from mailguardian.models import (
     UserDomain,
 )
 from mailguardian.security import hash_password
-from mailguardian.services import ingestion
-from mailguardian.services.rspamd import RspamdCheckResult, RspamdSymbol
+from mailguardian.services import (
+    ingestion,
+    signal_defs,  # noqa: F401 — imports register the MVP signals
+    signals,
+)
+from mailguardian.services.rspamd import (
+    RspamdActionThreshold,
+    RspamdCheckResult,
+    RspamdSymbol,
+)
 from mailguardian.utils import utcnow
 
 # Fixed credentials for the seeded demo users — dev only.
@@ -65,6 +78,46 @@ _SCORES = {
     "reject": (15.5, 23.0),
 }
 
+# --- the signal-awkward cast (#238) ---------------------------------------
+# A calm regular with a week of history, an alert sender that bursts,
+# a brand-new correspondent and a fully authenticated stranger whose
+# mail Rspamd happily delivered and the signals quarantined.
+CALM_SENDER = "regular@corp.example"
+BURST_SENDER = "alerts@flood.example"
+NEW_SENDER = "newcomer@first-contact.example"
+AUTH_STRANGER = "security@trusted-bank.example"
+
+# The full pass set auth-conflict reads (see signal_defs).
+AUTH_PASS_SYMBOLS = {
+    "SPF_ALLOW": RspamdSymbol(name="SPF_ALLOW", score=-0.2, description="SPF passed"),
+    "DKIM_ALLOW": RspamdSymbol(
+        name="DKIM_ALLOW", score=-0.2, description="DKIM signature verified"
+    ),
+    "DMARC_POLICY_ALLOW": RspamdSymbol(
+        name="DMARC_POLICY_ALLOW", score=-0.5, description="DMARC policy passed"
+    ),
+}
+
+
+class _DemoThresholds:
+    """A stand-in controller worker for the seed's state maintenance.
+
+    Reports the demo metric (add header 4.0, quarantine 5.0, reject
+    15.0) so the threshold snapshot matches the story the escalated
+    flagship message tells: Rspamd scored it 3.0, the signals added
+    2.0, and 5.0 crosses the quarantine line.
+    """
+
+    async def action_thresholds(self) -> list[RspamdActionThreshold]:
+        return [
+            RspamdActionThreshold(action="add header", value=4.0),
+            RspamdActionThreshold(action="quarantine", value=5.0),
+            RspamdActionThreshold(action="reject", value=15.0),
+        ]
+
+    async def aclose(self) -> None:
+        return None
+
 _LONG_SUBJECT = (
     "Re: Re: Fwd: urgent — the quarterly budget review attachment you "
     "requested in our last call has been updated by finance, please review "
@@ -86,6 +139,7 @@ class SeedSummary:
     stored: int
     domains: int
     users: int
+    signals: int = 0
 
 
 def _demo_raw(subject: str, sender: str | None, body: str) -> bytes:
@@ -265,6 +319,7 @@ async def seed_demo_data(
                 )
         if subject.startswith("Totally not spam"):
             message.learned = "spam"
+            learned_spam_message = message
         elif subject.startswith("Missed ham"):
             message.learned = "ham"
         if subject.startswith("The trusted newsletter"):
@@ -274,9 +329,150 @@ async def seed_demo_data(
         session.add(message)
         await session.flush()
 
-    # --- the bulk (rows only, no files) ---------------------------------------
+    # --- the signal-awkward cases (#238) --------------------------------------
+    # History first (plain rows, no files): a calm sender with a week of
+    # regular mail, and a burst sender's slow morning — 3 messages ten
+    # hours ago. The burst itself lands minutes ago, below.
     now = utcnow()
-    for index in range(max(0, messages - stored)):
+
+    def _plain_row(
+        sender: str, when: Any, subject: str, *, queue: str
+    ) -> Message:
+        return Message(
+            domain_id=domain_ids["demo.example"],
+            received_at=when,
+            created_at=when,
+            client_ip="198.51.100.100",
+            client_hostname="relay100.demo.example",
+            sender=sender,
+            sender_domain=sender.rsplit("@", 1)[1],
+            recipients=["alice@demo.example"],
+            subject=subject,
+            size=512,
+            verdict="deliver",
+            rspamd_verdict="deliver",
+            score=-0.5,
+            scanned=True,
+            postfix_queue_id=queue,
+        )
+
+    plain_rows = 0
+    for index in range(24):  # one mail every eight hours for eight days
+        when = now - timedelta(hours=8 * 24 - index * 8)
+        session.add(
+            _plain_row(
+                CALM_SENDER,
+                when,
+                f"Routine check-in {index + 1}",
+                queue=f"SGN{plain_rows:08X}",
+            )
+        )
+        plain_rows += 1
+    for index in range(3):  # the burst sender's quiet morning
+        when = now - timedelta(hours=10)
+        session.add(
+            _plain_row(
+                BURST_SENDER,
+                when,
+                f"Delivery status notification (alert {index + 1} of 3)",
+                queue=f"SGN{plain_rows:08X}",
+            )
+        )
+        plain_rows += 1
+    for index in range(8):  # eight of the nine burst messages, minutes ago
+        when = now - timedelta(minutes=25)
+        session.add(
+            _plain_row(
+                BURST_SENDER,
+                when,
+                f"Delivery status notification (alert {index + 1} of 9)",
+                queue=f"SGN{plain_rows:08X}",
+            )
+        )
+        plain_rows += 1
+
+    # The five the Signal Engine will consult are registered after the
+    # bulk, in production order: the milter consults at registration
+    # time, before the runner has folded the message into trust.
+    consultable: list[tuple[Message, dict[str, RspamdSymbol], bytes]] = []
+
+    async def _register_case(
+        sender: str,
+        subject: str,
+        score: float,
+        symbols: dict[str, RspamdSymbol],
+        body: str,
+    ) -> None:
+        result = RspamdCheckResult(
+            action="no action", score=score, required_score=15.0, symbols=symbols
+        )
+        raw = _demo_raw(subject, sender, body)
+        message = await ingestion.register_message(
+            session,
+            settings=settings,
+            sender=sender,
+            recipients=["alice@demo.example"],
+            client_ip="203.0.113.100",
+            client_hostname="mail100.demo.example",
+            headers=[("From", sender), ("Subject", subject)],
+            raw=raw,
+            result=result,
+            queue_id=f"SGN{stored + len(consultable) + 1:06X}",
+        )
+        consultable.append((message, symbols, raw))
+
+    async def _register_signal_cases() -> None:
+        """The five, each innocent enough that Rspamd delivered it —
+        the pattern is the story."""
+        await _register_case(
+            CALM_SENDER,
+            "The usual weekly update",
+            1.5,
+            {
+                name: RspamdSymbol(name=name, score=value, description=description)
+                for name, value, description in rng.sample(_SYMBOLS, 2)
+            },
+            "The calm sender's latest routine mail.",
+        )
+        await _register_case(
+            "colleague@corp.example",
+            "Signed receipt for the partner shipment",
+            -1.0,
+            dict(AUTH_PASS_SYMBOLS),
+            "Authenticated mail from a sender with history — auth-conflict stays quiet.",
+        )
+        await _register_case(
+            NEW_SENDER,
+            "Introducing myself — your new account manager",
+            1.0,
+            {
+                name: RspamdSymbol(name=name, score=value, description=description)
+                for name, value, description in rng.sample(_SYMBOLS, 2)
+            },
+            "A first-contact sender — nothing else suspicious.",
+        )
+        await _register_case(
+            BURST_SENDER,
+            "Delivery status notification (alert 9 of 9)",
+            2.0,
+            {
+                name: RspamdSymbol(name=name, score=value, description=description)
+                for name, value, description in rng.sample(_SYMBOLS, 2)
+            },
+            "The last of nine alerts in half an hour — each one innocent alone.",
+        )
+        await _register_case(
+            AUTH_STRANGER,
+            "Your account was accessed from a new device",
+            3.0,
+            dict(AUTH_PASS_SYMBOLS),
+            "Fully authenticated, never seen here before — the flagship case.",
+        )
+
+    # --- the bulk (rows only, no files) ---------------------------------------
+    # The five signal cases register afterwards, so their count is
+    # reserved here to keep the requested total exact.
+    for index in range(max(0, messages - stored - plain_rows - 5)):
         verdict = rng.choices(_VERDICTS, weights=(60, 15, 15, 10))[0]
         sender = rng.choice(_SENDERS) if rng.random() > 0.02 else None
         domain = rng.choice(DEMO_DOMAINS)
@@ -300,6 +496,7 @@ async def seed_demo_data(
             subject=f"Demo message {index + 1} — routine traffic",
             size=rng.randint(200, 90_000),
             verdict=verdict,
+            rspamd_verdict=verdict,
             score=round(rng.uniform(low, high), 1),
             scanned=True,
             postfix_queue_id=f"BLK{index:08X}",
@@ -332,9 +529,49 @@ async def seed_demo_data(
             await session.commit()
 
     await session.commit()
+
+    # --- signal state, in production order (#238) -------------------------------
+    # The scheduler job folds history into trust first; the five are
+    # then registered and consulted exactly as the milter would —
+    # before the runner has seen them, so first-contact can fire. A
+    # final fold leaves the trust DB as it looks minutes later.
+    signal_rows = 0
+    if settings.signals_enabled:
+        payload: dict[str, Any] = {"cursor": 0}
+        while True:
+            folded_upto = payload["cursor"]
+            payload = await signals.maintain_state(
+                session, payload, controller=_DemoThresholds(), settings=settings
+            )
+            if payload["cursor"] == folded_upto:
+                break
+        await signals.record_learn(
+            session, message=learned_spam_message, learned="spam"
+        )
+        await _register_signal_cases()
+        for message, symbols, raw in consultable:
+            outcome = await signals.consult(
+                session,
+                message=message,
+                symbols=symbols,
+                raw=raw,
+                settings=settings,
+            )
+            signal_rows += len(outcome.results)
+        while True:
+            folded_upto = payload["cursor"]
+            payload = await signals.maintain_state(
+                session, payload, controller=_DemoThresholds(), settings=settings
+            )
+            if payload["cursor"] == folded_upto:
+                break
+        await session.commit()
+    stored += len(consultable)
+
     return SeedSummary(
         messages=messages,
         stored=stored,
         domains=len(domain_ids),
         users=created_users,
+        signals=signal_rows,
     )

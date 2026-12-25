@@ -24,7 +24,11 @@ import purepythonmilter as ppm
 
 from mailguardian.config import Settings
 from mailguardian.runtime import CoreContainer
-from mailguardian.services import ingestion, signals
+from mailguardian.services import (
+    ingestion,
+    signal_defs,  # noqa: F401 — imports register the MVP signals (#238)
+    signals,
+)
 from mailguardian.services.rspamd import (
     RspamdCheckResult,
     RspamdError,

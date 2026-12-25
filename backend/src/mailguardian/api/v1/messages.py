@@ -45,7 +45,7 @@ from mailguardian.schemas.message import (
     MessageSignalRead,
     MessageTransportRead,
 )
-from mailguardian.services import delivery, ingestion
+from mailguardian.services import delivery, ingestion, signals
 from mailguardian.utils import utcnow
 
 router = APIRouter(prefix="/messages", tags=["messages"])
@@ -304,6 +304,10 @@ async def _learn_as(
         )
     message.learned = learned
     session.add(message)
+    # The learn teaches two teachers: Rspamd's Bayes classifier (above)
+    # and the Signal Engine's trust DB (#238) — a false negative from a
+    # trusted sender becomes visible in the signals.
+    await signals.record_learn(session, message=message, learned=learned)
     await log_action(
         session,
         action=f"message.learned_{learned}",

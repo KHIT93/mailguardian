@@ -62,10 +62,15 @@ class FiringSignal(Signal):
 
 @pytest.fixture
 def registry():
-    """Register test signals, restoring the global registry afterwards."""
+    """Isolate the signal registry: empty for this test, restored after.
+
+    The milter's import registers the real MVP signals (#238); the
+    framework tests register their own and must not see them.
+    """
     from mailguardian.services import signals as signals_service
 
     saved = dict(signals_service._signals)
+    signals_service._signals.clear()
     yield signals_service
     signals_service._signals.clear()
     signals_service._signals.update(saved)

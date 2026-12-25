@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, ClassVar
 
+from sqlalchemy import func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -39,7 +40,7 @@ from mailguardian.models import (
 )
 from mailguardian.services import ingestion
 from mailguardian.services.rspamd import RspamdSymbol
-from mailguardian.utils import utcnow
+from mailguardian.utils import as_aware, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,9 @@ class SignalContext:
     message: Message
     symbols: Mapping[str, RspamdSymbol]
     trust: SenderTrust | None
+    # Messages from this sender in the last hour, this one included —
+    # the volume signal's window, counted across receiving domains.
+    recent_count: int = 0
     peers: Mapping[str, SignalResult] = field(default_factory=dict)
     now: datetime = field(default_factory=utcnow)
 
@@ -212,6 +216,55 @@ async def load_trust(
     return (await session.exec(_trust_query(domain_id, sender.lower()))).first()
 
 
+async def recent_hour_count(session: AsyncSession, sender: str | None) -> int:
+    """How many messages this sender sent in the last hour.
+
+    Counted across receiving domains, by the sender spelling as
+    registered — the burst a compromised mailbox sends everywhere is
+    more telling than the slice aimed at one domain.
+    """
+    if not sender:
+        return 0
+    since = utcnow() - timedelta(hours=1)
+    count = (
+        await session.exec(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.sender == sender, Message.created_at >= since)
+        )
+    ).one()
+    return int(count)
+
+
+async def record_learn(
+    session: AsyncSession, *, message: Message, learned: str
+) -> None:
+    """Fold operator feedback into sender trust (GLOSSARY: Learn).
+
+    The learn path teaches two teachers: Rspamd's Bayes classifier and
+    the Signal Engine's trust DB — so a false negative from a trusted
+    sender becomes visible in the signals. The caller commits.
+    """
+    if not message.sender:
+        return
+    sender = message.sender.lower()
+    row = (await session.exec(_trust_query(message.domain_id, sender))).first()
+    if row is None:
+        row = SenderTrust(
+            domain_id=message.domain_id,
+            sender=sender,
+            sender_domain=message.sender_domain,
+            first_seen_at=message.created_at,
+            last_seen_at=message.created_at,
+            message_count=0,
+        )
+    if learned == "spam":
+        row.learned_spam += 1
+    else:
+        row.learned_ham += 1
+    session.add(row)
+
+
 async def _thresholds_for(
     session: AsyncSession, domain_id: int | None
 ) -> tuple[float | None, float | None]:
@@ -257,13 +310,18 @@ async def evaluate_message(
     """Run every registered signal against one message, dependencies
     first, and return the (signal, result) pairs in execution order."""
     trust = await load_trust(session, message.domain_id, message.sender)
+    recent = await recent_hour_count(session, message.sender)
     pairs: list[tuple[Signal, SignalResult]] = []
     by_name: dict[str, SignalResult] = {}
     for signal in ordered_signals():
         peers = {dep: by_name[dep] for dep in signal.depends_on}
         result = signal.evaluate(
             SignalContext(
-                message=message, symbols=symbols, trust=trust, peers=peers
+                message=message,
+                symbols=symbols,
+                trust=trust,
+                recent_count=recent,
+                peers=peers,
             )
         )
         by_name[signal.name] = result
@@ -389,17 +447,26 @@ async def maintain_state(
         )
     ).all()
 
-    # (domain, sender) → aggregated sightings in this batch.
+    # (domain, sender) → aggregated sightings in this batch. Timestamps
+    # are normalized to aware UTC before comparing: the identity map
+    # can hold naive (refreshed) and aware (in-memory) flavors mixed.
     aggregated: dict[tuple[int | None, str], dict[str, Any]] = {}
     for message in messages:
         if message.sender:
+            when = as_aware(message.created_at)
             key = (message.domain_id, message.sender.lower())
             entry = aggregated.setdefault(
-                key, {"count": 0, "first": message.created_at, "last": message.created_at, "domain": message.sender_domain}
+                key,
+                {
+                    "count": 0,
+                    "first": when,
+                    "last": when,
+                    "domain": message.sender_domain,
+                },
             )
             entry["count"] += 1
-            entry["first"] = min(entry["first"], message.created_at)
-            entry["last"] = max(entry["last"], message.created_at)
+            entry["first"] = min(entry["first"], when)
+            entry["last"] = max(entry["last"], when)
             if message.sender_domain:
                 entry["domain"] = message.sender_domain
 
@@ -415,7 +482,7 @@ async def maintain_state(
                 message_count=entry["count"],
             )
         else:
-            row.last_seen_at = max(row.last_seen_at, entry["last"])
+            row.last_seen_at = max(as_aware(row.last_seen_at), entry["last"])
             row.message_count += entry["count"]
             if entry["domain"]:
                 row.sender_domain = entry["domain"]
