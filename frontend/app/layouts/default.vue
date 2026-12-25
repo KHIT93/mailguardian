@@ -88,7 +88,9 @@ const searchGroups = computed(() => [...messageGroups, ...pageGroups.value])
       </template>
 
       <template #body>
-        <div id="main-content" tabindex="-1" class="p-4 sm:p-6 w-full max-w-5xl mx-auto focus:outline-none">
+        <!-- Content column: laptop density (5xl) widening in steps on big
+             displays (#258) — the split view and tables get the room. -->
+        <div id="main-content" tabindex="-1" class="p-4 sm:p-6 w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl min-[2048px]:max-w-[1440px] mx-auto focus:outline-none">
           <slot />
         </div>
       </template>
