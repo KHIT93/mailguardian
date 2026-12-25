@@ -6,6 +6,7 @@
 
 import { startRegistration } from '@simplewebauthn/browser'
 import QRCode from 'qrcode'
+import { z } from 'zod'
 import {
   deletePasskeyApiV1AuthPasskeysCredentialUuidDelete,
   listPasskeysApiV1AuthPasskeysGet,
@@ -47,23 +48,29 @@ async function saveProfile() {
 }
 
 // --- password --------------------------------------------------------------
-const currentPassword = ref('')
-const newPassword = ref('')
+const passwords = reactive({ current: '', next: '' })
 const savingPassword = ref(false)
+
+const PasswordChangeSchema = z.object({
+  current: z.string().min(1, 'Enter your current password.'),
+  next: z.string().min(8, 'Use at least 8 characters.'),
+})
+const passwordForm = ref<FormApi | null>(null)
 
 async function changePassword() {
   savingPassword.value = true
   try {
     await apiFetch('/api/v1/auth/me', {
       method: 'PATCH',
-      body: { current_password: currentPassword.value, new_password: newPassword.value },
+      body: { current_password: passwords.current, new_password: passwords.next },
     })
-    currentPassword.value = ''
-    newPassword.value = ''
+    passwords.current = ''
+    passwords.next = ''
     toast.add({ title: 'Password changed', color: 'success' })
   } catch (error: unknown) {
-    const detail = (error as { data?: { detail?: string } })?.data?.detail
-    toast.add({ title: detail || 'Change failed', color: 'error' })
+    const { fields, message } = apiFormErrors(error, 'Change failed')
+    if (fields.length) passwordForm.value?.setErrors(fields)
+    else toast.add({ title: message ?? 'Change failed', color: 'error' })
   } finally {
     savingPassword.value = false
   }
@@ -280,30 +287,33 @@ function fmtDate(value: string | null) {
         <template #header>
           <span class="font-semibold text-sm">Password</span>
         </template>
-        <form class="space-y-4" @submit.prevent="changePassword">
-          <UFormField label="Current password">
+        <UForm
+          ref="passwordForm"
+          :schema="PasswordChangeSchema"
+          :state="passwords"
+          class="space-y-4"
+          @submit="changePassword"
+        >
+          <UFormField name="current" label="Current password">
             <UInput
-              v-model="currentPassword"
+              v-model="passwords.current"
               type="password"
               class="w-full"
               autocomplete="current-password"
-              required
             />
           </UFormField>
-          <UFormField label="New password" hint="At least 8 characters">
+          <UFormField name="next" label="New password" hint="At least 8 characters">
             <UInput
-              v-model="newPassword"
+              v-model="passwords.next"
               type="password"
               class="w-full"
               autocomplete="new-password"
-              :minlength="8"
-              required
             />
           </UFormField>
           <UButton type="submit" :loading="savingPassword" icon="i-lucide-key-round">
             Change password
           </UButton>
-        </form>
+        </UForm>
       </UCard>
     </div>
 

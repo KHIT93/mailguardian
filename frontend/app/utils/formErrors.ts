@@ -9,6 +9,16 @@
 
 import type { FormError } from '@nuxt/ui'
 
+/**
+ * The part of UForm's exposed API these helpers rely on — what a page
+ * needs to feed server-side errors back in and to submit from a button
+ * that lives outside the form element (slideover footers).
+ */
+export type FormApi = {
+  setErrors: (errors: FormError[]) => void
+  submit: () => Promise<void>
+}
+
 interface ValidationItem {
   loc?: (string | number)[]
   msg?: string

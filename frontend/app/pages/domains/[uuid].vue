@@ -5,6 +5,7 @@
 
 import type { DomainRead } from '~/types/api'
 import type { UserRead } from '~/lib/client/types.gen'
+import { z } from 'zod'
 import {
   addMemberApiV1DomainsDomainUuidMembersPost,
   removeMemberApiV1DomainsDomainUuidMembersUserUuidDelete,
@@ -50,37 +51,35 @@ const { data: members, refresh: refreshMembers } = await useAsyncData<Member[] |
 )
 
 // --- settings -------------------------------------------------------------
-const name = ref('')
-const outboundEnabled = ref(false)
-const relayIps = ref('')
+const settings = reactive({ name: '', outbound_enabled: false, relayIps: '' })
 watchEffect(() => {
   if (domain.value) {
-    name.value = domain.value.name
-    outboundEnabled.value = domain.value.outbound_enabled
-    relayIps.value = domain.value.allowed_outbound_ips.join('\n')
+    settings.name = domain.value.name
+    settings.outbound_enabled = domain.value.outbound_enabled
+    settings.relayIps = domain.value.allowed_outbound_ips.join('\n')
   }
 })
 const saving = ref(false)
 const settingsError = ref<string | null>(null)
 
+// Relay IPs are validated only while the list is visible (#259).
+const settingsSchema = computed(() => z.object({
+  ...(settings.outbound_enabled ? { relayIps: relayIpsRule } : {}),
+}))
+const settingsForm = ref<FormApi | null>(null)
+
 async function saveSettings() {
   settingsError.value = null
-  const ips = relayIps.value
+  const ips = settings.relayIps
     .split(/[\n,]/)
     .map(ip => ip.trim())
     .filter(Boolean)
-  for (const ip of ips) {
-    if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip) && !ip.includes(':')) {
-      settingsError.value = `“${ip}” is not an IP address`
-      return
-    }
-  }
   saving.value = true
   try {
     const result = await updateDomainApiV1DomainsDomainUuidPatch({
       path: { domain_uuid: domainUuid },
       body: {
-        outbound_enabled: outboundEnabled.value,
+        outbound_enabled: settings.outbound_enabled,
         allowed_outbound_ips: ips,
       },
     })
@@ -88,8 +87,9 @@ async function saveSettings() {
     toast.add({ title: 'Settings saved', color: 'success' })
     await refresh()
   } catch (err: unknown) {
-    const detail = (err as { data?: { detail?: string } })?.data?.detail
-    settingsError.value = detail || 'Save failed'
+    const { fields, message } = apiFormErrors(err, 'Save failed')
+    settingsError.value = message
+    if (fields.length) settingsForm.value?.setErrors(fields)
   } finally {
     saving.value = false
   }
@@ -191,29 +191,44 @@ function fmtDate(value: string) {
         <template #header>
           <span class="font-semibold text-sm">Settings</span>
         </template>
-        <div class="space-y-5">
-          <UFormField label="Domain name" hint="Renaming affects how new mail is matched">
-            <UInput v-model="name" class="w-full" icon="i-lucide-globe" />
+        <UForm
+          ref="settingsForm"
+          :schema="settingsSchema"
+          :state="settings"
+          class="space-y-5"
+          @submit="saveSettings"
+          @error="settingsError = null"
+        >
+          <UFormField name="name" label="Domain name" hint="Renaming affects how new mail is matched">
+            <UInput v-model="settings.name" class="w-full" icon="i-lucide-globe" />
           </UFormField>
-          <UFormField label="Outbound processing" hint="Accept relayed mail from this domain's IPs">
-            <USwitch v-model="outboundEnabled" />
+          <UFormField name="outbound_enabled" label="Outbound processing" hint="Accept relayed mail from this domain's IPs">
+            <USwitch v-model="settings.outbound_enabled" />
           </UFormField>
           <UFormField
-            v-if="outboundEnabled"
+            v-if="settings.outbound_enabled"
+            name="relayIps"
             label="Relay IPs"
             hint="One per line or comma-separated — only these may send outbound"
           >
             <UTextarea
-              v-model="relayIps"
+              v-model="settings.relayIps"
               :rows="3"
               class="w-full font-mono"
             />
           </UFormField>
-          <p v-if="settingsError" class="text-error text-sm">{{ settingsError }}</p>
-          <UButton :loading="saving" icon="i-lucide-save" @click="saveSettings">
+          <UAlert
+            v-if="settingsError"
+            role="alert"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            :title="settingsError"
+          />
+          <UButton type="submit" :loading="saving" icon="i-lucide-save">
             Save settings
           </UButton>
-        </div>
+        </UForm>
       </UCard>
 
       <!-- Members -->

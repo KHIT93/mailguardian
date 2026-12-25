@@ -11,7 +11,6 @@
 // failures arrive through the shared apiFormErrors adapter: 422s inline
 // under the offending field, everything else as the alert above.
 
-import type { FormError } from '@nuxt/ui'
 import { startAuthentication } from '@simplewebauthn/browser'
 import { z } from 'zod'
 import {
@@ -119,7 +118,6 @@ const RecoveryCodeSchema = z.object({
 const codeSchema = computed(() => (useRecovery.value ? RecoveryCodeSchema : TotpSchema))
 
 // The forms' exposed API — server-side 422s land inline through these.
-type FormApi = { setErrors: (errors: FormError[]) => void }
 const bootstrapForm = ref<FormApi | null>(null)
 const passwordForm = ref<FormApi | null>(null)
 const codeForm = ref<FormApi | null>(null)

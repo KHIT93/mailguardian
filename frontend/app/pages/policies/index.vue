@@ -7,6 +7,7 @@
 
 import type { DomainRead } from '~/types/api'
 import type { ListEntryRead } from '~/lib/client/types.gen'
+import { z } from 'zod'
 import {
   createListEntryApiV1ListEntriesPost,
   deleteListEntryApiV1ListEntriesEntryUuidDelete,
@@ -91,8 +92,24 @@ const formError = ref<string | null>(null)
 const conflict = ref<string | null>(null)
 
 const SENDER_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/
 const IP_RE = /^\d+\.\d+\.\d+\.\d+$/
+const SENDER_MSG = 'A sender is a full email address, e.g. friend@example.net'
+const DOMAIN_MSG = 'A domain is like example.net — the entry matches every address under it'
+const HOST_MSG = 'A host is an IP address or a hostname, e.g. 203.0.113.7 or mail.example.net'
+
+// One value rule per entry type — the schema follows the radio (#259).
+const addSchema = computed(() => z.object({
+  value: form.entry_type === 'sender'
+    ? z.string().trim().toLowerCase().regex(SENDER_RE, SENDER_MSG)
+    : form.entry_type === 'domain'
+      ? z.string().trim().toLowerCase().regex(DOMAIN_NAME_RE, DOMAIN_MSG)
+      : z.string().trim().toLowerCase().refine(
+          v => IP_RE.test(v) || DOMAIN_NAME_RE.test(v),
+          HOST_MSG,
+        ),
+}))
+
+const addForm = ref<FormApi | null>(null)
 
 function openAdd() {
   form.entry_type = 'sender'
@@ -103,22 +120,6 @@ function openAdd() {
   conflict.value = null
   conflictAcknowledged.value = false
   addOpen.value = true
-}
-
-function validate(): string | null {
-  const value = form.value.trim().toLowerCase()
-  if (form.entry_type === 'sender' && !SENDER_RE.test(value)) {
-    return 'A sender is a full email address, e.g. friend@example.net'
-  }
-  if (form.entry_type === 'domain' && !DOMAIN_RE.test(value)) {
-    return 'A domain is like example.net — the entry matches every address under it'
-  }
-  if (form.entry_type === 'host') {
-    if (!IP_RE.test(value) && !DOMAIN_RE.test(value)) {
-      return 'A host is an IP address or a hostname, e.g. 203.0.113.7 or mail.example.net'
-    }
-  }
-  return null
 }
 
 // Duplicate + cross-kind warnings before the request goes out. The
@@ -152,13 +153,10 @@ function checkConflicts() {
   }
 }
 
+// UForm's zod gate runs before this — by the time save() executes the
+// value already matches its entry type.
 async function save() {
   formError.value = null
-  const invalid = validate()
-  if (invalid) {
-    formError.value = invalid
-    return
-  }
   checkConflicts()
   if (conflict.value) {
     if (conflict.value.includes('already on the')) return
@@ -182,8 +180,9 @@ async function save() {
       },
     })
     if (result.error) {
-      const detail = (result.error as { detail?: string })?.detail
-      formError.value = detail || 'Could not add the entry'
+      const { fields, message } = apiFormErrors(result.error, 'Could not add the entry')
+      formError.value = message
+      if (fields.length) addForm.value?.setErrors(fields)
       return
     }
     toast.add({
@@ -329,8 +328,23 @@ const columns = [
       description="Rspamd enforces the lists live — no restarts."
     >
       <template #body>
-        <form class="space-y-5" @submit.prevent="save">
-          <UFormField label="What is it?" required>
+        <UForm
+          ref="addForm"
+          :schema="addSchema"
+          :state="form"
+          class="space-y-5"
+          @submit="save"
+          @error="formError = null"
+        >
+          <UAlert
+            v-if="formError"
+            role="alert"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            :title="formError"
+          />
+          <UFormField name="entry_type" label="What is it?" required>
             <URadioGroup
               v-model="form.entry_type"
               :items="[
@@ -340,7 +354,7 @@ const columns = [
               ]"
             />
           </UFormField>
-          <UFormField label="Value" required>
+          <UFormField name="value" label="Value" required>
             <UInput
               v-model="form.value"
               :placeholder="form.entry_type === 'sender'
@@ -348,11 +362,11 @@ const columns = [
                 : form.entry_type === 'domain' ? 'example.net' : '203.0.113.7'"
               size="xl"
               class="w-full"
-              required
             />
           </UFormField>
           <UFormField
             v-if="scopeChoices.length > 0"
+            name="scope"
             label="Who does it apply to?"
             required
             :hint="isAdmin ? 'The global list affects every domain' : 'Your domains only'"
@@ -363,7 +377,7 @@ const columns = [
               class="w-full"
             />
           </UFormField>
-          <UFormField label="Note (optional)" hint="Shown in the list — why is this here?">
+          <UFormField name="note" label="Note (optional)" hint="Shown in the list — why is this here?">
             <UInput v-model="form.note" placeholder="e.g. trusted newsletter" class="w-full" />
           </UFormField>
 
@@ -379,13 +393,12 @@ const columns = [
                 ? 'Adding anyway — remove the contradicting entry if this was a mistake.'
                 : 'Both entries would fight over the same mail. Click Add again to confirm.'"
           />
-          <p v-if="formError" class="text-error text-sm">{{ formError }}</p>
-        </form>
+        </UForm>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
           <UButton variant="ghost" color="neutral" @click="addOpen = false">Cancel</UButton>
-          <UButton :loading="saving" icon="i-lucide-plus" @click="save">
+          <UButton :loading="saving" icon="i-lucide-plus" @click="addForm?.submit()">
             Add {{ tab === 'allow' ? 'allowed' : 'blocked' }} entry
           </UButton>
         </div>

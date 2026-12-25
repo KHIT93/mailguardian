@@ -34,6 +34,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Form validation is declared, not hand-rolled (#259): zod schemas
+  drive `UForm` (which speaks Standard Schema natively) on every form
+  with field rules — sign-in and first-run, the allow/block entry
+  slideover (the value rule follows the sender/domain/host radio),
+  domain add/edit (relay IPs are checked only while the list is
+  visible, and the error names the offending entry), user creation,
+  and the account password change. The domain-name and relay-IP rules
+  live once in `app/utils/domainRules.ts` instead of three drifting
+  regex copies. A shared `apiFormErrors` adapter routes the API's
+  failures into UForm's channels: FastAPI 422 detail arrays land
+  inline under the offending field, auth failures stay form-level (the
+  alert or toast) so a failed sign-in never reveals which field was
+  wrong. Slideover footers submit through the form so the same gate
+  runs from the button and the Enter key; the admin's set-password
+  dialog now says why a short password was refused instead of doing
+  nothing. All of it verified in a real browser against throwaway
+  stacks (unseeded for first-run, seeded for the console forms).
 - The sign-in page wears the post-2.1 UI review layout: a two-panel
   card — brand, hostname and step title on the left, the form on the
   right, stacked on phones — with inline per-field validation (`UForm`)

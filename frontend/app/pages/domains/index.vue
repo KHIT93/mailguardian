@@ -4,13 +4,13 @@
 // it does. The empty state names the next step.
 
 import type { DomainRead } from '~/types/api'
+import { z } from 'zod'
 import {
   createDomainApiV1DomainsPost,
   deleteDomainApiV1DomainsDomainUuidDelete,
   listDomainsApiV1DomainsGet,
   updateDomainApiV1DomainsDomainUuidPatch,
 } from '~/lib/client/sdk.gen'
-
 useHead({ title: 'Domains — MailGuardian' })
 
 const toast = useToast()
@@ -35,7 +35,13 @@ const saving = ref(false)
 const form = reactive({ name: '', outbound_enabled: false, relayIps: '' })
 const formError = ref<string | null>(null)
 
-const DOMAIN_NAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/
+// Declared rules (#259): a real domain name, and — only while the
+// relay list is visible — every entry a valid relay IP.
+const domainSchema = computed(() => z.object({
+  name: domainNameRule,
+  ...(form.outbound_enabled ? { relayIps: relayIpsRule } : {}),
+}))
+const editForm = ref<FormApi | null>(null)
 
 function openCreate() {
   editing.value = null
@@ -55,23 +61,15 @@ function openEdit(domain: DomainRead) {
   editOpen.value = true
 }
 
+// UForm's zod gate runs before this — name and relay IPs are already
+// valid when save() executes.
 async function save() {
   formError.value = null
   const name = form.name.trim().toLowerCase()
-  if (!DOMAIN_NAME_RE.test(name)) {
-    formError.value = 'Enter a valid domain name, e.g. mail.example.org'
-    return
-  }
   const ips = form.relayIps
     .split(/[\n,]/)
     .map(ip => ip.trim())
     .filter(Boolean)
-  for (const ip of ips) {
-    if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip) && !ip.includes(':')) {
-      formError.value = `“${ip}” is not an IP address`
-      return
-    }
-  }
   saving.value = true
   try {
     const payload = {
@@ -93,8 +91,9 @@ async function save() {
     editOpen.value = false
     await refresh()
   } catch (err: unknown) {
-    const detail = (err as { data?: { detail?: string } })?.data?.detail
-    formError.value = detail || 'Save failed'
+    const { fields, message } = apiFormErrors(err, 'Save failed')
+    formError.value = message
+    if (fields.length) editForm.value?.setErrors(fields)
   } finally {
     saving.value = false
   }
@@ -220,22 +219,37 @@ const columns = [
       description="MailGuardian processes inbound mail for this domain."
     >
       <template #body>
-        <form class="space-y-5" @submit.prevent="save">
-          <UFormField label="Domain name" required hint="Lowercase, at least two labels">
+        <UForm
+          ref="editForm"
+          :schema="domainSchema"
+          :state="form"
+          class="space-y-5"
+          @submit="save"
+          @error="formError = null"
+        >
+          <UAlert
+            v-if="formError"
+            role="alert"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            :title="formError"
+          />
+          <UFormField name="name" label="Domain name" required hint="Lowercase, at least two labels">
             <UInput
               v-model="form.name"
               placeholder="mail.example.org"
               icon="i-lucide-globe"
               size="xl"
               class="w-full"
-              required
             />
           </UFormField>
-          <UFormField label="Outbound processing" hint="Accept relayed mail from this domain's IPs">
+          <UFormField name="outbound_enabled" label="Outbound processing" hint="Accept relayed mail from this domain's IPs">
             <USwitch v-model="form.outbound_enabled" />
           </UFormField>
           <UFormField
             v-if="form.outbound_enabled"
+            name="relayIps"
             label="Relay IPs"
             hint="One per line or comma-separated — only these may send outbound"
           >
@@ -246,13 +260,12 @@ const columns = [
               class="w-full font-mono"
             />
           </UFormField>
-          <p v-if="formError" class="text-error text-sm">{{ formError }}</p>
-        </form>
+        </UForm>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
           <UButton variant="ghost" color="neutral" @click="editOpen = false">Cancel</UButton>
-          <UButton :loading="saving" icon="i-lucide-save" @click="save">
+          <UButton :loading="saving" icon="i-lucide-save" @click="editForm?.submit()">
             {{ editing ? 'Save domain' : 'Add domain' }}
           </UButton>
         </div>

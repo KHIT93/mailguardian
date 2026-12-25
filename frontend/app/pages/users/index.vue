@@ -6,6 +6,7 @@
 
 import type { DomainRead } from '~/types/api'
 import type { UserRead } from '~/lib/client/types.gen'
+import { z } from 'zod'
 import {
   addMemberApiV1DomainsDomainUuidMembersPost,
   createUserApiV1UsersPost,
@@ -41,12 +42,15 @@ const creating = ref(false)
 const newForm = reactive({ email: '', name: '', password: '', is_admin: false })
 const createError = ref<string | null>(null)
 
+const CreateUserSchema = z.object({
+  email: z.email('Enter your email address.'),
+  name: z.string(),
+  password: z.string().min(8, 'The password needs at least 8 characters'),
+})
+const createForm = ref<FormApi | null>(null)
+
 async function createUser() {
   createError.value = null
-  if (newForm.password.length < 8) {
-    createError.value = 'The password needs at least 8 characters'
-    return
-  }
   creating.value = true
   try {
     const result = await createUserApiV1UsersPost({
@@ -66,8 +70,9 @@ async function createUser() {
     newForm.is_admin = false
     await refresh()
   } catch (err: unknown) {
-    const detail = (err as { data?: { detail?: string } })?.data?.detail
-    createError.value = detail || 'Create failed'
+    const { fields, message } = apiFormErrors(err, 'Create failed')
+    createError.value = message
+    if (fields.length) createForm.value?.setErrors(fields)
   } finally {
     creating.value = false
   }
@@ -139,8 +144,7 @@ async function saveEdit() {
     editOpen.value = false
     await refresh()
   } catch (err: unknown) {
-    const detail = (err as { data?: { detail?: string } })?.data?.detail
-    editError.value = detail || 'Save failed'
+    editError.value = apiFormErrors(err, 'Save failed').message
   } finally {
     savingEdit.value = false
   }
@@ -211,7 +215,11 @@ const newPassword = ref('')
 const settingPassword = ref(false)
 
 async function setPassword() {
-  if (!passwordTarget.value || newPassword.value.length < 8) return
+  if (!passwordTarget.value) return
+  if (newPassword.value.length < 8) {
+    toast.add({ title: 'The password needs at least 8 characters', color: 'error' })
+    return
+  }
   settingPassword.value = true
   try {
     const result = await updateUserApiV1UsersUserUuidPatch({
@@ -390,8 +398,23 @@ const columns = [
     <!-- Create -->
     <USlideover v-model:open="createOpen" title="Add a user" description="They sign in with this email and password.">
       <template #body>
-        <form class="space-y-5" @submit.prevent="createUser">
-          <UFormField label="Email" required>
+        <UForm
+          ref="createForm"
+          :schema="CreateUserSchema"
+          :state="newForm"
+          class="space-y-5"
+          @submit="createUser"
+          @error="createError = null"
+        >
+          <UAlert
+            v-if="createError"
+            role="alert"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            :title="createError"
+          />
+          <UFormField name="email" label="Email" required>
             <UInput
               v-model="newForm.email"
               type="email"
@@ -399,33 +422,29 @@ const columns = [
               size="xl"
               class="w-full"
               autocomplete="off"
-              required
             />
           </UFormField>
-          <UFormField label="Name (optional)">
+          <UFormField name="name" label="Name (optional)">
             <UInput v-model="newForm.name" class="w-full" autocomplete="off" />
           </UFormField>
-          <UFormField label="Password" required hint="At least 8 characters — share it securely">
+          <UFormField name="password" label="Password" required hint="At least 8 characters — share it securely">
             <UInput
               v-model="newForm.password"
               type="password"
               size="xl"
               class="w-full"
               autocomplete="new-password"
-              :minlength="8"
-              required
             />
           </UFormField>
-          <UFormField label="Global administrator" hint="Full console access, all domains">
+          <UFormField name="is_admin" label="Global administrator" hint="Full console access, all domains">
             <USwitch v-model="newForm.is_admin" />
           </UFormField>
-          <p v-if="createError" class="text-error text-sm">{{ createError }}</p>
-        </form>
+        </UForm>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
           <UButton variant="ghost" color="neutral" @click="createOpen = false">Cancel</UButton>
-          <UButton :loading="creating" icon="i-lucide-user-plus" @click="createUser">Create user</UButton>
+          <UButton :loading="creating" icon="i-lucide-user-plus" @click="createForm?.submit()">Create user</UButton>
         </div>
       </template>
     </USlideover>
@@ -529,7 +548,14 @@ const columns = [
             </div>
           </div>
 
-          <p v-if="editError" class="text-error text-sm">{{ editError }}</p>
+          <UAlert
+            v-if="editError"
+            role="alert"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            :title="editError"
+          />
         </div>
       </template>
       <template #footer>
