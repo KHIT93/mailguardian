@@ -514,6 +514,10 @@ export type MessageDetail = {
      */
     rbl_reports: Array<MessageRblRead>;
     /**
+     * Signals
+     */
+    signals: Array<MessageSignalRead>;
+    /**
      * Transport Log
      */
     transport_log: Array<MessageTransportRead>;
@@ -654,9 +658,17 @@ export type MessageRead = {
      */
     verdict: string | null;
     /**
+     * Rspamd Verdict
+     */
+    rspamd_verdict: string | null;
+    /**
      * Score
      */
     score: number | null;
+    /**
+     * Signal Weight
+     */
+    signal_weight: number;
     /**
      * Scanned
      */
@@ -713,6 +725,36 @@ export type MessageScanReportRead = {
      * Description
      */
     description: string | null;
+};
+
+/**
+ * MessageSignalRead
+ *
+ * One signal's observation (GLOSSARY: Signal): name, score
+ * contribution and the human-readable explanation, as the panel
+ * renders it.
+ */
+export type MessageSignalRead = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Fired
+     */
+    fired: boolean;
+    /**
+     * Score Contribution
+     */
+    score_contribution: number;
+    /**
+     * Explanation
+     */
+    explanation: string | null;
+    /**
+     * Evaluated At
+     */
+    evaluated_at: string;
 };
 
 /**

@@ -105,6 +105,17 @@ class Settings(BaseSettings):
     geoip_db_path: str = "var/geoip/GeoLite2-Country.mmdb"
     geoip_update_interval_seconds: int = 7 * 24 * 3600  # GeoLite2 refreshes weekly
 
+    # Signal Engine (GLOSSARY: Signal, Quarantine Weight). Signals are
+    # additive-only: they add quarantine weight on top of Rspamd's
+    # verdict — never deliver or reject on their own. The signals.run
+    # job maintains the consult state; the milter consults it in-line.
+    signals_enabled: bool = True
+    # Cap on one message's total quarantine weight.
+    signals_max_weight: float = 3.0
+    signals_run_interval_seconds: int = 60
+    # Sender trust rows quiet longer than this are pruned (0 keeps all).
+    signals_trust_retention_days: int = 365
+
     # Scheduler
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30

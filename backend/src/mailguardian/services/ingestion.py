@@ -20,6 +20,7 @@ from mailguardian.models import (
     MessageHeader,
     MessageRblReport,
     MessageScanReport,
+    MessageSignal,
     MessageTransportEntry,
 )
 from mailguardian.services import policy
@@ -87,7 +88,7 @@ async def delete_stored_message(
     DELETE cascade); the stored file is unlinked when present. The
     caller commits the transaction.
     """
-    for model in (MessageHeader, MessageRblReport, MessageScanReport):
+    for model in (MessageHeader, MessageRblReport, MessageScanReport, MessageSignal):
         rows = await session.exec(select(model).where(model.message_id == message.id))
         for row in rows.all():
             await session.delete(row)
@@ -143,6 +144,8 @@ async def register_message(
         subject=subject,
         size=len(raw),
         verdict=verdict,
+        # Rspamd's own conclusion, before any signal weight applies.
+        rspamd_verdict=result.verdict if result else None,
         score=result.score if result else None,
         scanned=result is not None,
         allow_listed=allow_listed,

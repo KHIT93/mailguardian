@@ -16,6 +16,11 @@ from mailguardian.models.message import (
     MessageTransportEntry,
 )
 from mailguardian.models.node import Node
+from mailguardian.models.signal import (
+    MessageSignal,
+    MetricThresholds,
+    SenderTrust,
+)
 from mailguardian.models.task import SchedulerTask
 from mailguardian.models.user import (
     RecoveryCode,
@@ -34,10 +39,13 @@ __all__ = [
     "MessageHeader",
     "MessageRblReport",
     "MessageScanReport",
+    "MessageSignal",
     "MessageTransportEntry",
+    "MetricThresholds",
     "Node",
     "RecoveryCode",
     "SchedulerTask",
+    "SenderTrust",
     "User",
     "UserDomain",
     "UserSession",

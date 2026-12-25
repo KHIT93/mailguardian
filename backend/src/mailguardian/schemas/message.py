@@ -28,7 +28,13 @@ class MessageRead(BaseModel):
     subject: str | None
     size: int
     verdict: str | None
+    # What Rspamd itself concluded; the enforced verdict above may
+    # differ when the Signal Engine added quarantine weight.
+    rspamd_verdict: str | None
     score: float | None
+    # The Signal Engine's additive adjustment (GLOSSARY: Quarantine
+    # Weight); 0.0 when no signal fired.
+    signal_weight: float
     scanned: bool
     allow_listed: bool
     block_listed: bool
@@ -83,6 +89,20 @@ class MessageRblRead(BaseModel):
     response: str | None
 
 
+class MessageSignalRead(BaseModel):
+    """One signal's observation (GLOSSARY: Signal): name, score
+    contribution and the human-readable explanation, as the panel
+    renders it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    fired: bool
+    score_contribution: float
+    explanation: str | None
+    evaluated_at: datetime
+
+
 class MessageTransportRead(BaseModel):
     """One relay attempt (GLOSSARY: Transport Log)."""
 
@@ -121,6 +141,7 @@ class MessageDetail(BaseModel):
     headers: list[MessageHeaderRead]
     scan_reports: list[MessageScanReportRead]
     rbl_reports: list[MessageRblRead]
+    signals: list[MessageSignalRead]
     transport_log: list[MessageTransportRead]
 
 

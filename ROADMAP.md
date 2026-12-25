@@ -69,8 +69,8 @@ integer primary keys stay; this phase changes the public surface only.
 - [x] Audit log completeness for every release/learn/policy action (#234),
       with audit-driven sign-in lockout.
 - [x] Transport Log viewer over the entire processing log (#233).
-- Deferred: GeoIP enrichment (#235) — optional, needs an external
-      MaxMind license key; revisit with demand.
+- [x] GeoIP enrichment (#235) — optional, fully local MaxMind GeoLite2
+      Country lookup from disk, off by default.
 
 ## Phase 2.1 — UI polish & console refinements *(complete)*
 
@@ -94,13 +94,15 @@ The UI/UX review follow-up, tracked in GitHub issues #250–#257.
 
 ## Phase 3 — Signal Engine MVP
 
-- [ ] Signal runner as scheduler jobs consuming message metadata from
+- [x] Signal runner as scheduler jobs consuming message metadata from
       Postgres; every signal: name, score contribution, human-readable
-      explanation.
+      explanation (#237).
 - [ ] MVP signals: first-contact sender/domain, volume/timing anomaly,
       auth-conflict (SPF/DKIM/DMARC pass with behavioral markers off).
-- [ ] Additive-only impact path; fully local heuristics, ONNX for small
-      models, no cloud API ever.
+- [ ] Additive-only impact path — the runner maintains trust/baseline
+      state in Postgres and the milter consults it at decision time;
+      fully local heuristics, no cloud API ever (ONNX deferred until a
+      signal actually needs a model).
 - [ ] "Signals" panel on message detail with prose explanations.
 
 ## Phase 4 — Multi-node, packaging, launch

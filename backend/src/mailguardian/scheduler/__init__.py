@@ -2,8 +2,8 @@
 
 Handlers register under a name; ``SchedulerTask`` rows schedule them. The
 runner loop is started by the app lifespan when ``MG_SCHEDULER_ENABLED``
-is true. Phase 1's ingestion jobs run here; Phase 3's Signal runs will
-plug in the same way.
+is true. Phase 1's ingestion jobs and Phase 3's ``signals.run`` state
+maintenance run here.
 
 A handler may return a dict, which is persisted as the task's new
 payload — that is how stateful jobs (log offsets) survive restarts.
@@ -31,7 +31,7 @@ from mailguardian.models import (
 from mailguardian.parsers.postfix import parse_postfix_line
 from mailguardian.parsers.rspamd import parse_rspamd_line
 from mailguardian.runtime import CoreContainer
-from mailguardian.services import policy
+from mailguardian.services import policy, signals
 from mailguardian.utils import utcnow
 
 logger = logging.getLogger(__name__)
@@ -113,6 +113,12 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
             session,
             "geoip.update",
             interval_seconds=settings.geoip_update_interval_seconds,
+        )
+    if settings.signals_enabled:
+        await ensure_task(
+            session,
+            "signals.run",
+            interval_seconds=settings.signals_run_interval_seconds,
         )
 
 
@@ -208,6 +214,30 @@ async def geoip_update(
     service = await CoreContainer.geoip_service()
     path = await service.download()
     return {**payload, "last_download": utcnow().isoformat(), "db_path": str(path)}
+
+
+@register("signals.run")
+async def signals_run(
+    session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Maintain the Signal Engine's consult state (#237).
+
+    Consumes message metadata from Postgres: refreshes the metric
+    threshold snapshot from the controller (best-effort), folds newly
+    registered messages into sender trust and prunes stale trust rows.
+    The milter reads that state in-line at decision time; the cursor
+    rides in the task payload like the log-ingestion offsets.
+    """
+    controller = await CoreContainer.rspamd_controller_client()
+    try:
+        return await signals.maintain_state(
+            session,
+            payload,
+            controller=controller,
+            settings=get_settings(),
+        )
+    finally:
+        await controller.aclose()
 
 
 async def _read_new_lines(path: Path, offset: int) -> tuple[list[str], int]:

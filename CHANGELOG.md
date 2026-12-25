@@ -8,6 +8,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The Signal Engine's skeleton runs (#237): a `services/signals`
+  framework holding the per-signal contract — name, score
+  contribution, human-readable explanation, plus optional
+  `depends_on` so composite signals stay declarative — with a registry
+  that orders them dependencies-first and refuses unknown dependencies
+  or cycles at wiring time. Signals are pure functions of a preloaded
+  context (message, scan symbols, sender trust, peer results): no I/O
+  at evaluation time, so the milter path stays cheap. The
+  `signals.run` scheduler job maintains the consult state — folding
+  newly registered messages into `sender_trust` (cursor in the task
+  payload, batched, with `MG_SIGNALS_TRUST_RETENTION_DAYS` pruning)
+  and refreshing a one-row `metric_thresholds` snapshot from the
+  controller, best-effort. The milter consults that state in-line at
+  decision time: it records one `message_signals` row per signal,
+  sums the quarantine weight (floored at zero — the engine never pulls
+  a verdict back toward delivery — and capped by
+  `MG_SIGNALS_MAX_WEIGHT`), then escalates additively: deliver may
+  become add_header or quarantine, add_header may become quarantine,
+  and neither reject nor an already-quarantined verdict ever moves —
+  the Signal Engine never rejects on its own. Thresholds come from the
+  Domain Policy override, else the snapshot, so signal adjustments
+  compose with per-domain tuning instead of overwriting it. Messages
+  now carry `rspamd_verdict` (what Rspamd itself said) beside the
+  enforced `verdict` and the applied `signal_weight`; the detail API
+  exposes the signal rows for the coming panel (#239). The whole path
+  fails open: a broken signal or missing state leaves Rspamd's verdict
+  standing and never defers mail. Verified end to end against the real
+  dev database — the first `signals.run` pass folded a 1,000-message
+  batch into 14 trust rows while the threshold refresh correctly
+  no-op'd with no controller reachable. The three MVP signals land
+  with #238.
 - Sender geography, looked up locally (#235): the optional GeoIP
   enrichment reads a MaxMind GeoLite2 Country database from disk —
   lookups never touch the network. `MG_GEOIP_ENABLED` plus a free

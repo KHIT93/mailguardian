@@ -42,9 +42,19 @@ class Message(SQLModel, table=True):
     recipients: list[str] = Field(default_factory=list, sa_type=JSON)
     subject: str | None = None
     size: int = Field(default=0)
-    # reject | add_header | quarantine | deliver (GLOSSARY: Verdict)
+    # The enforced Verdict (reject | add_header | quarantine | deliver,
+    # GLOSSARY: Verdict): Rspamd's own conclusion, adjusted additively
+    # by the Signal Engine's quarantine weight. What Rspamd alone said
+    # is preserved in rspamd_verdict.
     verdict: str | None = Field(default=None, index=True)
+    rspamd_verdict: str | None = Field(default=None)
     score: float | None = None
+    # The additive quarantine weight the Signal Engine applied
+    # (GLOSSARY: Quarantine Weight); 0.0 when no signal fired.
+    signal_weight: float = Field(
+        default=0.0,
+        sa_column_kwargs={"server_default": "0"},
+    )
     scanned: bool = Field(default=False)
     allow_listed: bool = Field(default=False)
     block_listed: bool = Field(default=False)

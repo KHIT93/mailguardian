@@ -29,6 +29,7 @@ from mailguardian.models import (
     MessageHeader,
     MessageRblReport,
     MessageScanReport,
+    MessageSignal,
     MessageTransportEntry,
 )
 from mailguardian.schemas.message import (
@@ -41,6 +42,7 @@ from mailguardian.schemas.message import (
     MessageRblRead,
     MessageRead,
     MessageScanReportRead,
+    MessageSignalRead,
     MessageTransportRead,
 )
 from mailguardian.services import delivery, ingestion
@@ -223,11 +225,19 @@ async def get_message(
             .order_by(MessageTransportEntry.occurred_at)
         )
     ).all()
+    signal_rows = (
+        await session.exec(
+            select(MessageSignal)
+            .where(MessageSignal.message_id == message.id)
+            .order_by(MessageSignal.evaluated_at, MessageSignal.name)
+        )
+    ).all()
     return MessageDetail(
         message=_with_country(geoip, MessageRead.from_message(message)),
         headers=[MessageHeaderRead.model_validate(h) for h in headers],
         scan_reports=[MessageScanReportRead.model_validate(r) for r in scan_reports],
         rbl_reports=[MessageRblRead.model_validate(r) for r in rbl_reports],
+        signals=[MessageSignalRead.model_validate(s) for s in signal_rows],
         transport_log=[MessageTransportRead.model_validate(t) for t in transport],
     )
 

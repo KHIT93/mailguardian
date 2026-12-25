@@ -24,7 +24,7 @@ import purepythonmilter as ppm
 
 from mailguardian.config import Settings
 from mailguardian.runtime import CoreContainer
-from mailguardian.services import ingestion
+from mailguardian.services import ingestion, signals
 from mailguardian.services.rspamd import (
     RspamdCheckResult,
     RspamdError,
@@ -127,6 +127,26 @@ async def process_message(
             queue_id=state.queue_id,
         )
 
+        # The Signal Engine's in-line consult (#237): state loaded from
+        # Postgres, signals evaluated, weight applied — additively and
+        # upward only. Signals fail open: any error leaves Rspamd's
+        # verdict standing; mail is never deferred because of them.
+        outcome: signals.SignalOutcome | None = None
+        if settings.signals_enabled:
+            try:
+                outcome = await signals.consult(
+                    session,
+                    message=message,
+                    symbols=result.symbols,
+                    raw=raw,
+                    settings=settings,
+                )
+            except Exception:  # noqa: BLE001 — signals must never defer mail
+                logger.exception(
+                    "Signal consult failed for queue %s; applying Rspamd's verdict only",
+                    state.queue_id,
+                )
+
     verdict = message.verdict
     if verdict == "reject":
         return ppm.Reject()
@@ -135,14 +155,29 @@ async def process_message(
         return ppm.DiscardMessage()
     if verdict == "add_header":
         score_text = f"{message.score}" if message.score is not None else "unknown"
-        return ppm.Continue(
-            manipulations=[
+        manipulations = [
+            ppm.AppendHeader(
+                headername="X-MailGuardian-Verdict", headertext="add_header"
+            ),
+            ppm.AppendHeader(headername="X-MailGuardian-Score", headertext=score_text),
+        ]
+        if outcome is not None and outcome.weight > 0:
+            fired = ", ".join(
+                sorted(
+                    signal.name
+                    for signal, result in outcome.results
+                    if result.fired
+                )
+            )
+            detail = f"weight +{outcome.weight:g}"
+            if fired:
+                detail += f" ({fired})"
+            manipulations.append(
                 ppm.AppendHeader(
-                    headername="X-MailGuardian-Verdict", headertext="add_header"
-                ),
-                ppm.AppendHeader(headername="X-MailGuardian-Score", headertext=score_text),
-            ]
-        )
+                    headername="X-MailGuardian-Signals", headertext=detail
+                )
+            )
+        return ppm.Continue(manipulations=manipulations)
     return ppm.Accept()
 
 
