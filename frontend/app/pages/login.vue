@@ -3,7 +3,12 @@
 // recovery-code fallback, passkey sign-in — and a first-run screen that
 // creates the initial administrator when the console is still empty.
 // Failures never reveal whether an account exists.
+//
+// Layout per the phase 2.1 UI review: a two-panel card (brand + form),
+// the hostname as subtitle, inline field validation, show/hide password,
+// and the passkey offered only where the browser can use one.
 
+import type { FormError } from '@nuxt/ui'
 import { startAuthentication } from '@simplewebauthn/browser'
 import {
   bootstrapApiV1AuthBootstrapPost,
@@ -18,6 +23,7 @@ useHead({ title: 'Sign in — MailGuardian' })
 
 const route = useRoute()
 const toast = useToast()
+const hostname = useRequestURL().hostname
 
 // --- first-run detection ---------------------------------------------------
 const { data: firstRun } = await useAsyncData<{ needs_bootstrap: boolean } | null>(
@@ -31,21 +37,35 @@ const { data: firstRun } = await useAsyncData<{ needs_bootstrap: boolean } | nul
 )
 const needsBootstrap = computed(() => !!firstRun.value?.needs_bootstrap)
 
+// --- shared UI state --------------------------------------------------------
+// One busy flag across every action so buttons disable each other; one
+// error line per screen, shown as an alert above the form.
+type Action = 'bootstrap' | 'password' | 'code' | 'passkey'
+const pending = ref<Action | null>(null)
+const error = ref<string | null>(null)
+const showPassword = ref(false)
+const passkeySupported = ref<boolean | null>(null) // null until checked in the browser
+
+onMounted(() => {
+  // WebAuthn needs a secure context and a real hostname — bare IPs and
+  // non-HTTPS origins make the browser refuse the ceremony outright.
+  const isIpAddress = /^[\d.]+$/.test(hostname) || hostname.includes(':')
+  passkeySupported.value = window.isSecureContext && 'PublicKeyCredential' in window && !isIpAddress
+})
+
 // --- the first-run "create admin" screen ----------------------------------
 const adminEmail = ref('')
 const adminName = ref('')
 const adminPassword = ref('')
 const adminConfirm = ref('')
-const bootstrapping = ref(false)
-const bootstrapError = ref<string | null>(null)
 
 async function createAdmin() {
   if (adminPassword.value !== adminConfirm.value) {
-    bootstrapError.value = 'The passwords do not match'
+    error.value = 'The passwords do not match'
     return
   }
-  bootstrapping.value = true
-  bootstrapError.value = null
+  pending.value = 'bootstrap'
+  error.value = null
   try {
     const result = await bootstrapApiV1AuthBootstrapPost({
       body: {
@@ -58,33 +78,55 @@ async function createAdmin() {
     useCookie<string | null>('mg_token').value = result.data.token
     toast.add({ title: 'Welcome to MailGuardian', color: 'success' })
     await navigateTo('/dashboard', { replace: true })
-  } catch (error: unknown) {
-    const detail = (error as { data?: { detail?: string } })?.data?.detail
-    bootstrapError.value = detail || 'Could not create the administrator'
+  } catch (err: unknown) {
+    const detail = (err as { data?: { detail?: string } })?.data?.detail
+    error.value = detail || 'Could not create the administrator'
   } finally {
-    bootstrapping.value = false
+    pending.value = null
   }
 }
 
 // --- password sign-in ------------------------------------------------------
-const email = ref('')
-const password = ref('')
+// One endpoint for both steps: the first call sends email + password, the
+// backend answers `mfa_required`, and the second call resubmits both plus
+// the TOTP or recovery code.
+const state = reactive({ email: '', password: '' })
 const totpDigits = ref<(number | undefined)[]>([])
 const totpCode = computed(() => totpDigits.value.map(d => d ?? '').join(''))
 const useRecovery = ref(false)
 const recoveryCode = ref('')
 const mfaRequired = ref(false)
-const error = ref<string | null>(null)
-const busy = ref(false)
+
+function validatePassword(s: Partial<typeof state>): FormError[] {
+  const errors: FormError[] = []
+  if (!s.email?.includes('@')) errors.push({ name: 'email', message: 'Enter your email address.' })
+  if (!s.password) errors.push({ name: 'password', message: 'Enter your password.' })
+  return errors
+}
+
+const codeState = computed(() => ({
+  code: useRecovery.value ? recoveryCode.value : totpCode.value,
+}))
+
+function validateCode(s: Partial<{ code: string }>): FormError[] {
+  if (useRecovery.value) {
+    return s.code?.trim()
+      ? []
+      : [{ name: 'code', message: 'Enter a recovery code.' }]
+  }
+  return /^\d{6}$/.test(s.code ?? '')
+    ? []
+    : [{ name: 'code', message: 'Enter the 6-digit code.' }]
+}
 
 async function submit() {
-  busy.value = true
+  pending.value = mfaRequired.value ? 'code' : 'password'
   error.value = null
   try {
     const result = await loginApiV1AuthLoginPost({
       body: {
-        email: email.value,
-        password: password.value,
+        email: state.email,
+        password: state.password,
         ...(!useRecovery.value && totpCode.value ? { totp_code: totpCode.value } : {}),
         ...(useRecovery.value && recoveryCode.value
           ? { recovery_code: recoveryCode.value }
@@ -103,23 +145,21 @@ async function submit() {
     }
     await signInAs(result.data)
   } finally {
-    busy.value = false
+    pending.value = null
   }
 }
 
 // --- passkey sign-in -------------------------------------------------------
-const passkeyBusy = ref(false)
-
 async function passkeyLogin() {
-  if (!email.value) {
+  if (!state.email) {
     error.value = 'Enter your email first, then use the passkey button'
     return
   }
-  passkeyBusy.value = true
+  pending.value = 'passkey'
   error.value = null
   try {
     const begin = await passkeyLoginBeginApiV1AuthPasskeysLoginBeginPost({
-      body: { email: email.value },
+      body: { email: state.email },
     })
     if (begin.error || !begin.data) throw begin.error
     const credential = await startAuthentication({
@@ -132,12 +172,15 @@ async function passkeyLogin() {
     if (finish.error || !finish.data) throw finish.error
     await signInAs(finish.data)
   } catch (err: unknown) {
+    // The person dismissed the browser's passkey prompt — not an error.
+    const name = (err as { name?: string })?.name
+    if (name === 'NotAllowedError' || name === 'AbortError') return
     const detail = (err as { data?: { detail?: string } })?.data?.detail
     // The backend answers identically for unknown accounts and
     // passkey-less ones — nothing here reveals which one failed.
     error.value = detail || 'Passkey sign-in failed'
   } finally {
-    passkeyBusy.value = false
+    pending.value = null
   }
 }
 
@@ -145,176 +188,210 @@ async function passkeyLogin() {
 async function signInAs(result: { token: string, user: { is_admin: boolean } }) {
   useCookie<string | null>('mg_token').value = result.token
   const redirect = route.query.redirect as string | undefined
-  const target = redirect && redirect.startsWith('/')
+  // Only follow paths inside this app — '//' would leave the origin.
+  const target = redirect && redirect.startsWith('/') && !redirect.startsWith('//')
     ? redirect
     : result.user.is_admin ? '/dashboard' : '/messages'
   await navigateTo(target, { replace: true })
 }
+
+// --- step navigation -------------------------------------------------------
+function backToPassword() {
+  mfaRequired.value = false
+  totpDigits.value = []
+  recoveryCode.value = ''
+  useRecovery.value = false
+  error.value = null
+}
+
+function toggleRecovery() {
+  useRecovery.value = !useRecovery.value
+  totpDigits.value = []
+  recoveryCode.value = ''
+  error.value = null
+}
 </script>
 
 <template>
-  <div class="min-h-screen bg-default text-default flex items-center justify-center p-4">
-    <div class="w-full max-w-sm space-y-6">
-
-      <!-- First run: create the initial administrator -->
-      <template v-if="needsBootstrap">
-        <div class="text-center space-y-2">
-          <UIcon name="i-lucide-mail-check" class="size-10 text-primary" />
-          <h1 class="text-2xl font-bold">Welcome to MailGuardian</h1>
-          <p class="text-muted text-sm">
-            Create the first administrator. Everyone else is invited later.
-          </p>
+  <div class="flex min-h-dvh flex-col bg-default sm:items-center sm:justify-center sm:gap-5 sm:bg-elevated sm:p-8 sm:dark:bg-default">
+    <main class="flex w-full flex-1 flex-col gap-8 bg-default px-6 pt-16 sm:max-w-[920px] sm:flex-none sm:rounded-2xl sm:border sm:border-default sm:p-12 sm:dark:bg-muted md:flex-row md:gap-12">
+      <!-- Brand panel -->
+      <section class="flex flex-col gap-4 md:flex-1">
+        <div class="flex items-center gap-3">
+          <UIcon name="i-lucide-mail-check" class="size-8 text-primary" />
+          <span class="text-xl font-bold text-highlighted">MailGuardian</span>
         </div>
 
-        <UCard>
-          <form class="space-y-4" @submit.prevent="createAdmin">
-            <UFormField label="Email">
-              <UInput
-                v-model="adminEmail"
-                type="email"
-                icon="i-lucide-mail"
-                size="xl"
-                class="w-full"
-                autocomplete="username"
-                required
-              />
-            </UFormField>
-            <UFormField label="Your name (optional)">
-              <UInput v-model="adminName" size="xl" class="w-full" autocomplete="name" />
-            </UFormField>
-            <UFormField label="Password" hint="At least 8 characters">
-              <UInput
-                v-model="adminPassword"
-                type="password"
-                icon="i-lucide-lock"
-                size="xl"
-                class="w-full"
-                autocomplete="new-password"
-                :minlength="8"
-                required
-              />
-            </UFormField>
-            <UFormField label="Confirm password">
-              <UInput
-                v-model="adminConfirm"
-                type="password"
-                size="xl"
-                class="w-full"
-                autocomplete="new-password"
-                required
-              />
-            </UFormField>
-            <UButton type="submit" block size="xl" :loading="bootstrapping" icon="i-lucide-user-round-plus">
-              Create administrator
-            </UButton>
-            <p v-if="bootstrapError" class="text-error text-sm text-center">{{ bootstrapError }}</p>
-          </form>
-        </UCard>
-      </template>
+        <h1 class="mt-4 text-4xl font-bold leading-tight text-highlighted md:text-[2.75rem]">
+          {{ needsBootstrap ? 'Welcome' : mfaRequired ? 'Verify it’s you' : 'Sign in' }}
+        </h1>
+        <p v-if="!needsBootstrap" class="break-all text-lg text-muted">
+          to {{ hostname }}
+        </p>
 
-      <!-- Sign-in -->
-      <template v-else>
-        <div class="text-center space-y-2">
-          <UIcon name="i-lucide-mail-check" class="size-10 text-primary" />
-          <h1 class="text-2xl font-bold">MailGuardian</h1>
-          <p class="text-muted text-sm">Sign in to the mail gateway console</p>
-        </div>
+        <p v-if="needsBootstrap" class="text-muted md:mt-auto">
+          Create the first administrator. Everyone else is invited later.
+        </p>
+      </section>
 
-        <UCard>
-          <form class="space-y-4" @submit.prevent="submit">
+      <!-- Form panel -->
+      <section class="flex flex-col justify-center gap-5 md:flex-1">
+        <UAlert v-if="error" role="alert" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="error" />
+
+        <!-- First run: create the initial administrator -->
+        <form v-if="needsBootstrap" class="flex flex-col gap-5" @submit.prevent="createAdmin">
+          <UFormField label="Email">
             <UInput
-              v-model="email"
+              v-model="adminEmail"
               type="email"
-              placeholder="Email"
-              icon="i-lucide-mail"
               size="xl"
               class="w-full"
               autocomplete="username"
               required
             />
+          </UFormField>
+          <UFormField label="Your name (optional)">
+            <UInput v-model="adminName" size="xl" class="w-full" autocomplete="name" />
+          </UFormField>
+          <UFormField label="Password" hint="At least 8 characters">
             <UInput
-              v-model="password"
+              v-model="adminPassword"
               type="password"
-              placeholder="Password"
-              icon="i-lucide-lock"
+              size="xl"
+              class="w-full"
+              autocomplete="new-password"
+              :minlength="8"
+              required
+            />
+          </UFormField>
+          <UFormField label="Confirm password">
+            <UInput
+              v-model="adminConfirm"
+              type="password"
+              size="xl"
+              class="w-full"
+              autocomplete="new-password"
+              required
+            />
+          </UFormField>
+          <UButton
+            type="submit"
+            block
+            size="xl"
+            :loading="pending === 'bootstrap'"
+            icon="i-lucide-user-round-plus"
+          >
+            Create administrator
+          </UButton>
+        </form>
+
+        <!-- Sign-in, password step -->
+        <UForm
+          v-else-if="!mfaRequired"
+          key="password"
+          :state="state"
+          :validate="validatePassword"
+          class="flex flex-col gap-5"
+          @submit="submit"
+        >
+          <UFormField name="email" label="Email">
+            <UInput v-model="state.email" type="email" size="xl" class="w-full" autocomplete="username" autofocus />
+          </UFormField>
+
+          <UFormField name="password" label="Password">
+            <UInput
+              v-model="state.password"
+              :type="showPassword ? 'text' : 'password'"
               size="xl"
               class="w-full"
               autocomplete="current-password"
-              required
-            />
-            <template v-if="mfaRequired">
-              <template v-if="!useRecovery">
-                <UFormField label="Authenticator code" hint="Lost access? Use a recovery code">
-                  <UPinInput
-                    v-model="totpDigits"
-                    :length="6"
-                    type="number"
-                    size="xl"
-                    class="w-full"
-                    otp
-                    autocomplete="one-time-code"
-                  />
-                </UFormField>
-                <UButton
-                  variant="ghost"
-                  color="neutral"
-                  size="sm"
-                  icon="i-lucide-key-round"
-                  block
-                  type="button"
-                  @click="useRecovery = true"
-                >
-                  Use a recovery code instead
-                </UButton>
-              </template>
-              <template v-else>
-                <UFormField label="Recovery code">
-                  <UInput
-                    v-model="recoveryCode"
-                    placeholder="xxxx-xxxx"
-                    icon="i-lucide-key-round"
-                    size="xl"
-                    class="w-full"
-                    autocomplete="one-time-code"
-                  />
-                </UFormField>
-                <UButton
-                  variant="ghost"
-                  color="neutral"
-                  size="sm"
-                  icon="i-lucide-rotate-ccw"
-                  block
-                  type="button"
-                  @click="useRecovery = false"
-                >
-                  Back to the authenticator code
-                </UButton>
-              </template>
-            </template>
-            <UButton
-              type="submit"
-              block
-              size="xl"
-              :loading="busy"
-              icon="i-lucide-log-in"
             >
-              {{ mfaRequired ? 'Complete sign-in' : 'Sign in' }}
-            </UButton>
+              <template #trailing>
+                <UButton
+                  variant="link"
+                  size="sm"
+                  color="neutral"
+                  :icon="showPassword ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                  :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                  @click="showPassword = !showPassword"
+                />
+              </template>
+            </UInput>
+          </UFormField>
+
+          <div class="mt-3 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
             <UButton
-              block
+              v-if="passkeySupported"
+              variant="ghost"
               size="xl"
-              variant="outline"
-              color="neutral"
               icon="i-lucide-fingerprint"
-              :loading="passkeyBusy"
+              class="justify-center ring ring-accented sm:-ml-3 sm:ring-0"
+              :loading="pending === 'passkey'"
+              :disabled="!!pending"
               @click="passkeyLogin"
             >
-              Sign in with a passkey
+              Use a passkey
             </UButton>
-            <p v-if="error" class="text-error text-sm text-center">{{ error }}</p>
-          </form>
-        </UCard>
-      </template>
-    </div>
+            <p v-else-if="passkeySupported === false" class="text-sm text-muted">
+              Passkeys need HTTPS and a hostname.
+            </p>
+            <span v-else />
+
+            <UButton type="submit" size="xl" icon="i-lucide-log-in" class="justify-center sm:px-8" :loading="pending === 'password'" :disabled="!!pending">
+              Sign in
+            </UButton>
+          </div>
+        </UForm>
+
+        <!-- Sign-in, code step -->
+        <UForm
+          v-else
+          key="code"
+          :state="codeState"
+          :validate="validateCode"
+          class="flex flex-col gap-5"
+          @submit="submit"
+        >
+          <UFormField v-if="!useRecovery" name="code" label="Code from your authenticator app">
+            <UPinInput
+              v-model="totpDigits"
+              :length="6"
+              type="number"
+              size="xl"
+              class="w-full"
+              otp
+              autocomplete="one-time-code"
+            />
+          </UFormField>
+          <UFormField v-else name="code" label="Recovery code">
+            <UInput
+              v-model="recoveryCode"
+              placeholder="xxxx-xxxx"
+              size="xl"
+              class="w-full"
+              autocomplete="off"
+              autofocus
+            />
+          </UFormField>
+
+          <UButton type="submit" size="xl" block icon="i-lucide-log-in" :loading="pending === 'code'" :disabled="!!pending">
+            Verify
+          </UButton>
+
+          <div class="flex flex-wrap justify-between gap-2">
+            <UButton variant="link" color="neutral" class="px-0" @click="backToPassword">
+              Back
+            </UButton>
+            <UButton variant="link" class="px-0" @click="toggleRecovery">
+              {{ useRecovery ? 'Use your authenticator app' : 'Use a recovery code' }}
+            </UButton>
+          </div>
+        </UForm>
+      </section>
+    </main>
+
+    <p class="px-6 pt-6 pb-8 text-sm text-muted sm:w-full sm:max-w-[920px] sm:p-0">
+      Trouble signing in? Contact your mail administrator.
+    </p>
   </div>
 </template>

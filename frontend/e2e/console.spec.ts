@@ -20,8 +20,11 @@ test('sign in, find a message, release it', async ({ page }) => {
   await page.waitForFunction(
     () => document.documentElement.dataset.appReady === 'true',
   )
-  await page.getByPlaceholder('Email').fill('admin@demo.example')
-  await page.getByPlaceholder('Password').fill('mailguardian-demo')
+  // The sign-in form labels its fields (no placeholders since the 2.1
+  // login redesign), so select by label — exact, or the "Show password"
+  // toggle's aria-label also matches.
+  await page.getByLabel('Email').fill('admin@demo.example')
+  await page.getByLabel('Password', { exact: true }).fill('mailguardian-demo')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 
   // the administrator lands on the Overview with the role navigation

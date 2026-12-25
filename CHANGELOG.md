@@ -34,6 +34,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The sign-in page wears the post-2.1 UI review layout: a two-panel
+  card — brand, hostname and step title on the left, the form on the
+  right, stacked on phones — with inline per-field validation (`UForm`)
+  instead of the browser's default bubbles, an eye toggle on the
+  password, sign-in split into password and verify-it's-you steps with
+  a way back to the first, and failures as an alert above the form.
+  The passkey button (with its fingerprint back) appears only where
+  the browser can actually run WebAuthn — secure context, real
+  hostname — with a hint line otherwise; dismissing the browser's
+  prompt is no longer counted an error. The auth logic underneath is
+  unchanged: one endpoint still takes the password and then the
+  TOTP/recovery resubmission, passkeys still begin from the entered
+  email, the first-run administrator screen lives in the same card,
+  and the redirect query now refuses protocol-relative `//` targets.
+  The e2e sign-in selects by label — the redesign dropped placeholders.
 - The accessibility bar is met (#257): light mode's dimmed token was
   2.6:1 on white — below even the 3:1 graphics bar — and now follows
   dark mode's 500 shade, with the handful of real-text usages moved to
