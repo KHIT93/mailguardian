@@ -92,7 +92,7 @@ The UI/UX review follow-up, tracked in GitHub issues #250–#257.
       modes, 44px touch targets, find-and-release verified in a real
       browser (#257). Automating that flow in CI belongs to Phase 4.
 
-## Phase 3 — Signal Engine MVP
+## Phase 3 — Signal Engine MVP *(complete)*
 
 - [x] Signal runner as scheduler jobs consuming message metadata from
       Postgres; every signal: name, score contribution, human-readable
@@ -100,11 +100,11 @@ The UI/UX review follow-up, tracked in GitHub issues #250–#257.
 - [x] MVP signals: first-contact sender/domain, volume/timing anomaly,
       auth-conflict (SPF/DKIM/DMARC pass with behavioral markers off)
       (#238).
-- [ ] Additive-only impact path — the runner maintains trust/baseline
+- [x] Additive-only impact path — the runner maintains trust/baseline
       state in Postgres and the milter consults it at decision time;
       fully local heuristics, no cloud API ever (ONNX deferred until a
-      signal actually needs a model).
-- [ ] "Signals" panel on message detail with prose explanations.
+      signal actually needs a model) (#237).
+- [x] "Signals" panel on message detail with prose explanations (#239).
 
 ## Phase 4 — Multi-node, packaging, launch
 

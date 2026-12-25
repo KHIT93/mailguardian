@@ -83,6 +83,14 @@ async function listSender(kind: 'allow' | 'block') {
 function fmtDate(value: string) {
   return new Date(value).toLocaleString()
 }
+
+// The fired signals as plain names for the one-line summary (#239).
+const firedSignalNames = computed(() =>
+  (detail.value?.signals ?? [])
+    .filter(s => s.fired)
+    .map(s => signalLabel(s.name))
+    .join(', '),
+)
 </script>
 
 <template>
@@ -106,7 +114,22 @@ function fmtDate(value: string) {
         {{ message.subject || '(no subject)' }}
       </p>
 
-      <ScoreRuler :score="message.score" :thresholds="thresholds" />
+      <ScoreRuler :score="message.score" :weight="message.signal_weight" :thresholds="thresholds" />
+
+      <!-- The signals, one line when they moved something (#239): the
+           weight plus the fired names; quiet stays quiet. -->
+      <p
+        v-if="(detail?.signals?.length ?? 0) && message.signal_weight > 0"
+        class="text-sm flex items-center gap-1.5 flex-wrap"
+      >
+        <UIcon name="i-lucide-radar" class="size-4 text-warning shrink-0" />
+        <span class="text-warning font-semibold tabular-nums">
+          +{{ message.signal_weight % 1 ? message.signal_weight.toFixed(1) : message.signal_weight }}
+        </span>
+        <span class="text-muted truncate">
+          {{ firedSignalNames }}
+        </span>
+      </p>
 
       <dl class="text-sm space-y-1.5">
         <div class="flex gap-2 min-w-0">

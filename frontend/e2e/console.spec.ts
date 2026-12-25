@@ -4,15 +4,12 @@ import { expect, test } from '@playwright/test'
 // find a message, release it. Runs against a seeded backend — the
 // demo administrator and the held "Verify your PayPal" message come
 // from `mgctl seed-demo` (see the e2e job in CI and scripts/e2e.sh).
+//
+// The second test guards the differentiator (#239): the seeded
+// flagship — fully authenticated, never seen before — must show the
+// Signals panel with its prose and the two-score story.
 
-test('sign in, find a message, release it', async ({ page }) => {
-  // Surface client-side errors when this test fails.
-  page.on('pageerror', error => console.log('PAGEERROR:', error.message))
-  page.on('console', message => {
-    if (message.type() === 'error') console.log('CONSOLE:', message.text())
-  })
-
-  // --- sign in ---------------------------------------------------------
+async function signInAsAdmin(page: import('@playwright/test').Page) {
   await page.goto('/login')
   // Fill and click only once Nuxt has mounted: before hydration the
   // submit button would fire a native form GET instead of the handler.
@@ -30,13 +27,22 @@ test('sign in, find a message, release it', async ({ page }) => {
   // the administrator lands on the Overview with the role navigation
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
-
   // The sidebar gains its admin items once /auth/me resolves; wait for
   // the settled navigation — clicking mid-render misplaces the pointer.
   await expect(
     page.getByRole('link', { name: 'Overview', exact: true }),
   ).toBeVisible()
   await expect(page.getByRole('link', { name: 'Audit log', exact: true })).toBeVisible()
+}
+
+test('sign in, find a message, release it', async ({ page }) => {
+  // Surface client-side errors when this test fails.
+  page.on('pageerror', error => console.log('PAGEERROR:', error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') console.log('CONSOLE:', message.text())
+  })
+
+  await signInAsAdmin(page)
 
   // --- find a held message ---------------------------------------------
   await page.getByRole('link', { name: 'Quarantine', exact: true }).click()
@@ -66,4 +72,43 @@ test('sign in, find a message, release it', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Release', exact: true }),
   ).toBeHidden()
+})
+
+test('the signals panel explains a signal-quarantined message', async ({ page }) => {
+  page.on('pageerror', error => console.log('PAGEERROR:', error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') console.log('CONSOLE:', message.text())
+  })
+
+  await signInAsAdmin(page)
+
+  // --- find the flagship: authenticated, first contact, quarantined -----
+  await page.getByRole('link', { name: 'Messages', exact: true }).click()
+  await expect(page).toHaveURL(/\/messages$/)
+  await page
+    .getByPlaceholder('Search sender, subject, recipient, queue id…')
+    .fill('accessed from a new device')
+  // The table renders its desktop and stacked-phone rows side by side
+  // (one hidden by CSS), so the subject matches twice — .first() it.
+  await expect(
+    page.getByText('Your account was accessed from a new device').first(),
+  ).toBeVisible()
+  await page
+    .getByRole('link', { name: 'Your account was accessed from a new device' })
+    .first()
+    .click()
+  await expect(page).toHaveURL(/\/messages\//)
+
+  // The attribution line: Rspamd's own words beside what was enforced.
+  await expect(page.getByText('Rspamd said')).toBeVisible()
+  await expect(page.getByText('and it was quarantined.')).toBeVisible()
+
+  // The panel: prose per signal — two fired, one quiet with its reason.
+  await expect(page.getByText('2 of 3 fired')).toBeVisible()
+  await expect(page.getByText(/first message from security@trusted-bank\.example/)).toBeVisible()
+  await expect(page.getByText(/spoofed or newly compromised mailbox/)).toBeVisible()
+  await expect(page.getByText(/nothing unusual/)).toBeVisible()
+
+  // The two-score story on the ruler: Rspamd's own score and the weight.
+  await expect(page.getByText(/Rspamd 3\.0 · signals \+2/)).toBeVisible()
 })

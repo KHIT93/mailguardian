@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The Signals panel makes the engine visible (#239): the message
+  detail view carries one row per signal — name, whether it fired, its
+  weight contribution in the exceptions amber, and the explanation as
+  wrapping prose, never truncated. Quiet signals say why they stayed
+  quiet; messages that predate the engine say so. The ScoreRuler now
+  tells the two-score story: the big number and the marker sit at the
+  adjusted score that decided the enforced verdict, Rspamd's own score
+  is a quiet tick, and the weight is an amber band between the two,
+  with "Rspamd 3.0 · signals +2" spelled out underneath. When the
+  signals moved a verdict, an attribution line under the title shows
+  both voices in the one verdict language — "Rspamd said Delivered —
+  the signals added +2.0 and it was quarantined." The split-view panel
+  gets the same ruler plus a one-line summary of what fired (quiet
+  stays quiet). The e2e suite grows a second test guarding the
+  differentiator: sign in, find the seeded flagship — authenticated,
+  first contact, quarantined by +2.0 — and assert the prose, the
+  attribution and the two-score ruler. Verified in a real browser
+  against the seeded dev stack.
 - The three MVP signals fire (#238): first-contact, volume burst and
   auth-conflict register against the #237 framework
   (`services/signal_defs.py`). First-contact marks a sender with no

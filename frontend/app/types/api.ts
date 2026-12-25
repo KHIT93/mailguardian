@@ -9,8 +9,13 @@ export interface MessageRead {
   recipients: string[]
   subject: string | null
   size: number
+  /** The enforced Verdict — Rspamd's own, adjusted by signal weight. */
   verdict: string | null
+  /** What Rspamd alone concluded (GLOSSARY: Verdict); null unscanned. */
+  rspamd_verdict: string | null
   score: number | null
+  /** The Signal Engine's additive adjustment (GLOSSARY: Quarantine Weight). */
+  signal_weight: number
   scanned: boolean
   allow_listed: boolean
   block_listed: boolean
@@ -42,6 +47,16 @@ export interface MessageRblRead {
   response: string | null
 }
 
+export interface MessageSignalRead {
+  /** Stable snake_case identifier, e.g. `first_contact`. */
+  name: string
+  fired: boolean
+  score_contribution: number
+  /** The prose explanation — the panel's reason to exist (#239). */
+  explanation: string | null
+  evaluated_at: string
+}
+
 export interface MessageTransportRead {
   postfix_queue_id: string | null
   occurred_at: string
@@ -54,6 +69,7 @@ export interface MessageDetail {
   headers: MessageHeaderRead[]
   scan_reports: MessageScanReportRead[]
   rbl_reports: MessageRblRead[]
+  signals: MessageSignalRead[]
   transport_log: MessageTransportRead[]
 }
 

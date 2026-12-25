@@ -121,6 +121,22 @@ const headersOpen = ref(false)
       <VerdictBadge :verdict="message.verdict" size="lg" />
     </div>
 
+    <!-- The attribution line: when the signals moved the verdict, both
+         voices are shown — Rspamd's own words beside what was enforced
+         (one verdict language everywhere, #251). -->
+    <p
+      v-if="message.rspamd_verdict && message.rspamd_verdict !== message.verdict"
+      class="text-sm text-muted flex items-center gap-1.5 flex-wrap -mt-3"
+    >
+      Rspamd said
+      <VerdictBadge :verdict="message.rspamd_verdict" size="sm" />
+      — the signals added
+      <span class="text-warning font-semibold tabular-nums">
+        +{{ message.signal_weight % 1 ? message.signal_weight.toFixed(1) : message.signal_weight }}
+      </span>
+      and it was {{ verdictLabel(message.verdict).toLowerCase() }}.
+    </p>
+
     <!-- Actions -->
     <div class="flex flex-wrap gap-2">
       <UButton
@@ -214,7 +230,12 @@ const headersOpen = ref(false)
       </UCard>
       <UCard>
         <p class="text-xs uppercase text-muted font-semibold mb-1">Score</p>
-        <ScoreRuler :score="message.score" :thresholds="thresholds || null" hide-label />
+        <ScoreRuler
+          :score="message.score"
+          :weight="message.signal_weight"
+          :thresholds="thresholds || null"
+          hide-label
+        />
         <div class="flex flex-wrap gap-1 mt-1">
           <UBadge v-if="message.scanned" color="neutral" variant="subtle">scanned</UBadge>
           <UBadge v-if="message.allow_listed" color="success" variant="subtle">allow-listed</UBadge>
@@ -224,6 +245,9 @@ const headersOpen = ref(false)
         </div>
       </UCard>
     </div>
+
+    <!-- Signals: the differentiator, visible (#239) -->
+    <SignalsPanel :signals="detail?.signals ?? []" :weight="message.signal_weight" />
 
     <!-- Symbols -->
     <section v-if="detail?.scan_reports.length" class="space-y-2">
