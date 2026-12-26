@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- First-run setup wizard and versioned configuration (#241): a fresh
+  install lands on `/setup` — administrator (with the installer's
+  one-time `MG_BOOTSTRAP_TOKEN` when configured; `POST /auth/bootstrap`
+  keeps the users-exist check as its second lock), first domain, safe
+  defaults, done. `GET /api/v1/setup/status` is the public bootstrap
+  status and `POST /api/v1/setup/complete` persists the safe defaults
+  (Signal Engine on, GeoIP and outbound off) into the singleton
+  `instance_config` row, stamped with a configuration version and
+  audited as `setup.complete`. `mgctl upgrade` runs the Alembic
+  migrations and walks the versioned config forward (`mgctl db-upgrade`
+  stays for migrations only); the installer generates the token and the
+  install docs describe the wizard and upgrade path. The wizard was
+  walked end to end in a real browser against a fresh SQLite stack, and
+  the full backend suite passes on PostgreSQL as well as SQLite.
 - The Signals panel makes the engine visible (#239): the message
   detail view carries one row per signal — name, whether it fired, its
   weight contribution in the exceptions amber, and the explanation as

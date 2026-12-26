@@ -111,8 +111,8 @@ The UI/UX review follow-up, tracked in GitHub issues #250–#257.
 - [ ] Thin agent role of the same binary per extra node; metadata forwarding
       and command dispatch via the scheduler; central console shows per-node
       queue/stats.
-- [ ] Setup wizard in the SPA with safe defaults; versioned config +
-      Alembic upgrades.
+- [x] Setup wizard in the SPA with safe defaults; versioned config +
+      Alembic upgrades (#241).
 - [ ] Compose reference topology + images (Postfix documented bare metal).
 - [ ] GA launch: docs on mailguardian.org, CHANGELOG, migration helpers if
       demand appears.

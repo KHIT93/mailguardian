@@ -28,7 +28,8 @@ The installer:
 2. Creates the `mailguardian` system user, state directories and
    database (with a generated password).
 3. Installs Python dependencies with [uv], applies migrations and
-   writes `/etc/mailguardian/backend.env`.
+   writes `/etc/mailguardian/backend.env` — including a generated
+   one-time `MG_BOOTSTRAP_TOKEN` that gates first-run setup.
 4. Builds the Nuxt console and serves it via nginx (`/api/*` proxied to
    the backend).
 5. Installs the maintained `/etc/rspamd/local.d` set and enables Redis
@@ -49,7 +50,20 @@ The installer:
 7. Installs and starts the systemd services `mailguardian-api` and
    `mailguardian-milter`.
 
-Afterwards, create the first administrator:
+Then open the console (port 80 until TLS is added) and follow the
+first-run setup wizard:
+
+1. **Administrator** — enter the setup token from
+   `/etc/mailguardian/backend.env` (`MG_BOOTSTRAP_TOKEN`) with the
+   first administrator's email and password.
+2. **First domain** — add the mail domain MailGuardian will process
+   (or skip and add domains later).
+3. **Safe defaults** — confirm the conservative baseline (Signal Engine
+   on, GeoIP enrichment off, outbound mail off) and finish.
+
+The token is a second lock: `POST /api/v1/auth/bootstrap` still refuses
+to run once any user exists. For a headless install, skip the wizard
+and create the administrator from the shell instead:
 
 ```bash
 sudo -u mailguardian env HOME=/opt/mailguardian /usr/local/bin/uv \
@@ -57,8 +71,8 @@ sudo -u mailguardian env HOME=/opt/mailguardian /usr/local/bin/uv \
     mgctl create-admin --email you@example.org
 ```
 
-Then sign in at the console (port 80 until TLS is added) and configure
-your mail domains.
+The wizard's safe defaults are stored in a versioned instance
+configuration document (`instance_config`, currently version 1).
 
 ## TLS
 
@@ -113,9 +127,15 @@ is the source of truth for every step.
 
 ```bash
 cd /opt/mailguardian && git pull
+sudo -u mailguardian env HOME=/opt/mailguardian /usr/local/bin/uv sync --frozen --directory backend
 sudo -u mailguardian env HOME=/opt/mailguardian /usr/local/bin/uv \
-    run --directory backend mgctl db-upgrade
+    run --directory backend mgctl upgrade
 sudo systemctl restart mailguardian-api mailguardian-milter
 ```
+
+`mgctl upgrade` applies the Alembic migrations and then walks the
+versioned instance configuration forward to the release's schema
+version. (`mgctl db-upgrade` remains available when you only want the
+database migrations.)
 
 [uv]: https://docs.astral.sh/uv/

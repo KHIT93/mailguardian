@@ -1,5 +1,6 @@
 """Authentication endpoints: sessions, TOTP, passkeys, recovery codes."""
 
+import hmac
 import uuid
 from datetime import timedelta
 from typing import Annotated, Any
@@ -115,6 +116,19 @@ async def bootstrap(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Bootstrap is only available while no users exist",
         )
+    expected_token = get_settings().bootstrap_token
+    if expected_token:
+        provided = payload.bootstrap_token or ""
+        if not hmac.compare_digest(
+            provided.encode(), expected_token.encode()
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "bootstrap_token_invalid",
+                    "message": "A valid setup token is required",
+                },
+            )
     user = User(
         email=payload.email.lower(),
         name=payload.name,

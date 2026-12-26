@@ -60,6 +60,10 @@ export type BootstrapRequest = {
      * Name
      */
     name?: string | null;
+    /**
+     * Bootstrap Token
+     */
+    bootstrap_token?: string | null;
 };
 
 /**
@@ -1146,6 +1150,89 @@ export type ServiceStatus = {
      * Detail
      */
     detail?: string | null;
+};
+
+/**
+ * SetupCompleteRequest
+ *
+ * The wizard's safe-defaults confirmation.
+ */
+export type SetupCompleteRequest = {
+    defaults?: SetupDefaults;
+};
+
+/**
+ * SetupCompleteResponse
+ *
+ * Post-completion status, including when setup finished.
+ */
+export type SetupCompleteResponse = {
+    /**
+     * Needs Bootstrap
+     */
+    needs_bootstrap: boolean;
+    /**
+     * Requires Bootstrap Token
+     */
+    requires_bootstrap_token: boolean;
+    /**
+     * Setup Completed
+     */
+    setup_completed: boolean;
+    /**
+     * Config Version
+     */
+    config_version: number;
+    defaults: SetupDefaults;
+    /**
+     * Setup Completed At
+     */
+    setup_completed_at?: string | null;
+};
+
+/**
+ * SetupDefaults
+ *
+ * Safe first-run defaults confirmed by the setup wizard.
+ */
+export type SetupDefaults = {
+    /**
+     * Signals Enabled
+     */
+    signals_enabled?: boolean;
+    /**
+     * Geoip Enabled
+     */
+    geoip_enabled?: boolean;
+    /**
+     * Outbound Enabled
+     */
+    outbound_enabled?: boolean;
+};
+
+/**
+ * SetupStatus
+ *
+ * Public first-run status: what the SPA setup wizard needs to know.
+ */
+export type SetupStatus = {
+    /**
+     * Needs Bootstrap
+     */
+    needs_bootstrap: boolean;
+    /**
+     * Requires Bootstrap Token
+     */
+    requires_bootstrap_token: boolean;
+    /**
+     * Setup Completed
+     */
+    setup_completed: boolean;
+    /**
+     * Config Version
+     */
+    config_version: number;
+    defaults: SetupDefaults;
 };
 
 /**
@@ -2981,6 +3068,47 @@ export type TriggerTaskApiV1SchedulerTaskUuidRunPostResponses = {
 };
 
 export type TriggerTaskApiV1SchedulerTaskUuidRunPostResponse = TriggerTaskApiV1SchedulerTaskUuidRunPostResponses[keyof TriggerTaskApiV1SchedulerTaskUuidRunPostResponses];
+
+export type SetupStatusApiV1SetupStatusGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/setup/status';
+};
+
+export type SetupStatusApiV1SetupStatusGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: SetupStatus;
+};
+
+export type SetupStatusApiV1SetupStatusGetResponse = SetupStatusApiV1SetupStatusGetResponses[keyof SetupStatusApiV1SetupStatusGetResponses];
+
+export type CompleteSetupApiV1SetupCompletePostData = {
+    body: SetupCompleteRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/setup/complete';
+};
+
+export type CompleteSetupApiV1SetupCompletePostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CompleteSetupApiV1SetupCompletePostError = CompleteSetupApiV1SetupCompletePostErrors[keyof CompleteSetupApiV1SetupCompletePostErrors];
+
+export type CompleteSetupApiV1SetupCompletePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SetupCompleteResponse;
+};
+
+export type CompleteSetupApiV1SetupCompletePostResponse = CompleteSetupApiV1SetupCompletePostResponses[keyof CompleteSetupApiV1SetupCompletePostResponses];
 
 export type SummaryApiV1StatsSummaryGetData = {
     body?: never;

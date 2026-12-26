@@ -41,6 +41,12 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
 
+    # First-run hardening (#241): when set (the bare-metal installer
+    # generates one), POST /auth/bootstrap requires this token in
+    # addition to there being no users yet. Leave unset for headless
+    # `mgctl create-admin` or test/dev scaffolds.
+    bootstrap_token: str | None = None
+
     # Sessions
     session_ttl_minutes: int = 60 * 24 * 7  # 7 days
 

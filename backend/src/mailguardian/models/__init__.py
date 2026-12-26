@@ -7,6 +7,7 @@ for Alembic and test table creation.
 from mailguardian.models.audit import AuditLog
 from mailguardian.models.domain import Domain, UserDomain
 from mailguardian.models.domain_policy import DomainPolicy
+from mailguardian.models.instance_config import InstanceConfig
 from mailguardian.models.list_entry import ListEntry
 from mailguardian.models.message import (
     Message,
@@ -34,6 +35,7 @@ __all__ = [
     "AuditLog",
     "Domain",
     "DomainPolicy",
+    "InstanceConfig",
     "ListEntry",
     "Message",
     "MessageHeader",

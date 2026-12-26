@@ -3,7 +3,7 @@
 
 export default defineNuxtRouteMiddleware((to) => {
   const token = useCookie<string | null>('mg_token')
-  const publicPages = ['/', '/login']
+  const publicPages = ['/', '/login', '/setup']
   if (!token.value && !publicPages.includes(to.path)) {
     return navigateTo({ path: '/login', query: { redirect: to.fullPath } })
   }

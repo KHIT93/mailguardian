@@ -18,6 +18,7 @@ log() { echo "==> $*"; }
 # --- configuration -----------------------------------------------------------
 MG_DB_PASSWORD="$(head -c24 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
 MG_RSPAMD_PASSWORD="$(head -c24 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+MG_BOOTSTRAP_TOKEN="$(head -c24 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
 MG_FQDN="$(hostname -f 2>/dev/null || hostname)"
 MG_HOME="/opt/mailguardian"
 MG_STATE="/var/lib/mailguardian"
@@ -105,6 +106,7 @@ MG_MILTER_HOST=127.0.0.1
 MG_MILTER_PORT=9000
 MG_AUTH_MAX_FAILED_ATTEMPTS=10
 MG_AUTH_LOCKOUT_MINUTES=15
+MG_BOOTSTRAP_TOKEN=${MG_BOOTSTRAP_TOKEN}
 MG_POSTFIX_LOG_PATH=/var/log/mail.log
 MG_RP_ID=${MG_FQDN}
 MG_RP_ORIGIN=https://${MG_FQDN}
@@ -115,7 +117,7 @@ chmod 0640 "$MG_ENV_FILE"
 
 log "applying database migrations"
 sudo -u mailguardian env HOME="$MG_HOME" \
-    /usr/local/bin/uv run --directory "${MG_HOME}/backend" mgctl db-upgrade
+    /usr/local/bin/uv run --directory "${MG_HOME}/backend" mgctl upgrade
 
 # --- frontend ----------------------------------------------------------------
 log "building the frontend"
@@ -179,7 +181,9 @@ nginx -t && systemctl reload nginx
 log "installation complete"
 echo
 echo "  Console:        https://${MG_FQDN}  (HTTP until you add TLS)"
-echo "  First admin:    sudo -u mailguardian env HOME=${MG_HOME} $(command -v uv) run --directory ${MG_HOME}/backend mgctl create-admin --email you@example.org"
+echo "  Setup wizard:   open the console and follow first-run setup; the one-time token is"
+echo "                  MG_BOOTSTRAP_TOKEN in ${MG_ENV_FILE}"
+echo "  Headless admin: sudo -u mailguardian env HOME=${MG_HOME} $(command -v uv) run --directory ${MG_HOME}/backend mgctl create-admin --email you@example.org"
 echo
 echo "  Database password and Rspamd controller password are in ${MG_ENV_FILE}"
 echo "  Follow-up: add TLS to the nginx vhost (certbot) before real use"

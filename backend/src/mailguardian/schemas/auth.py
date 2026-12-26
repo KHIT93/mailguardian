@@ -21,6 +21,8 @@ class BootstrapRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     name: str | None = None
+    # Required only when MG_BOOTSTRAP_TOKEN is configured (#241).
+    bootstrap_token: str | None = None
 
 
 class LoginRequest(BaseModel):

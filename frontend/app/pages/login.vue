@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Sign-in (#254): password then TOTP (UPinInput, number pad, autofill),
-// recovery-code fallback, passkey sign-in — and a first-run screen that
-// creates the initial administrator when the console is still empty.
-// Failures never reveal whether an account exists.
+// recovery-code fallback, passkey sign-in. A console with no administrator
+// yet redirects to the setup wizard (#241). Failures never reveal whether
+// an account exists.
 //
 // Layout per the phase 2.1 UI review: a two-panel card (brand + form),
 // the hostname as subtitle, show/hide password, and the passkey offered
@@ -14,7 +14,6 @@
 import { startAuthentication } from '@simplewebauthn/browser'
 import { z } from 'zod'
 import {
-  bootstrapApiV1AuthBootstrapPost,
   firstRunApiV1AuthFirstRunGet,
   loginApiV1AuthLoginPost,
   passkeyLoginBeginApiV1AuthPasskeysLoginBeginPost,
@@ -25,7 +24,6 @@ definePageMeta({ layout: 'blank' })
 useHead({ title: 'Sign in — MailGuardian' })
 
 const route = useRoute()
-const toast = useToast()
 const hostname = useRequestURL().hostname
 
 // --- first-run detection ---------------------------------------------------
@@ -40,10 +38,16 @@ const { data: firstRun } = await useAsyncData<{ needs_bootstrap: boolean } | nul
 )
 const needsBootstrap = computed(() => !!firstRun.value?.needs_bootstrap)
 
+// A fresh install goes to the setup wizard (#241); this page stays for
+// sign-in once the first administrator exists.
+watch(needsBootstrap, (needs) => {
+  if (needs) navigateTo('/setup', { replace: true })
+}, { immediate: true })
+
 // --- shared UI state --------------------------------------------------------
 // One busy flag across every action so buttons disable each other; one
 // error line per screen, shown as an alert above the form.
-type Action = 'bootstrap' | 'password' | 'code' | 'passkey'
+type Action = 'password' | 'code' | 'passkey'
 const pending = ref<Action | null>(null)
 const error = ref<string | null>(null)
 const showPassword = ref(false)
@@ -55,39 +59,6 @@ onMounted(() => {
   const isIpAddress = /^[\d.]+$/.test(hostname) || hostname.includes(':')
   passkeySupported.value = window.isSecureContext && 'PublicKeyCredential' in window && !isIpAddress
 })
-
-// --- the first-run "create admin" screen ----------------------------------
-const admin = reactive({ email: '', name: '', password: '', confirm: '' })
-const BootstrapSchema = z.object({
-  email: z.email('Enter your email address.'),
-  name: z.string(),
-  password: z.string().min(8, 'Use at least 8 characters.'),
-  confirm: z.string(),
-}).refine(v => v.password === v.confirm, { path: ['confirm'], error: 'The passwords do not match.' })
-
-async function createAdmin() {
-  pending.value = 'bootstrap'
-  error.value = null
-  try {
-    const result = await bootstrapApiV1AuthBootstrapPost({
-      body: {
-        email: admin.email,
-        password: admin.password,
-        ...(admin.name ? { name: admin.name } : {}),
-      },
-    })
-    if (result.error || !result.data) throw result.error
-    useCookie<string | null>('mg_token').value = result.data.token
-    toast.add({ title: 'Welcome to MailGuardian', color: 'success' })
-    await navigateTo('/dashboard', { replace: true })
-  } catch (err: unknown) {
-    const { fields, message } = apiFormErrors(err, 'Could not create the administrator')
-    error.value = message
-    if (fields.length) bootstrapForm.value?.setErrors(fields)
-  } finally {
-    pending.value = null
-  }
-}
 
 // --- password sign-in ------------------------------------------------------
 // One endpoint for both steps: the first call sends email + password, the
@@ -118,7 +89,6 @@ const RecoveryCodeSchema = z.object({
 const codeSchema = computed(() => (useRecovery.value ? RecoveryCodeSchema : TotpSchema))
 
 // The forms' exposed API — server-side 422s land inline through these.
-const bootstrapForm = ref<FormApi | null>(null)
 const passwordForm = ref<FormApi | null>(null)
 const codeForm = ref<FormApi | null>(null)
 
@@ -236,7 +206,7 @@ function toggleRecovery() {
         </p>
 
         <p v-if="needsBootstrap" class="text-muted md:mt-auto">
-          Create the first administrator. Everyone else is invited later.
+          Taking you to the setup wizard…
         </p>
       </section>
 
@@ -244,38 +214,15 @@ function toggleRecovery() {
       <section class="flex flex-col justify-center gap-5 md:flex-1">
         <UAlert v-if="error" role="alert" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="error" />
 
-        <!-- First run: create the initial administrator -->
-        <UForm
-          v-if="needsBootstrap"
-          ref="bootstrapForm"
-          :schema="BootstrapSchema"
-          :state="admin"
-          class="flex flex-col gap-5"
-          @submit="createAdmin"
-          @error="error = null"
-        >
-          <UFormField name="email" label="Email">
-            <UInput v-model="admin.email" type="email" size="xl" class="w-full" autocomplete="username" />
-          </UFormField>
-          <UFormField name="name" label="Your name (optional)">
-            <UInput v-model="admin.name" size="xl" class="w-full" autocomplete="name" />
-          </UFormField>
-          <UFormField name="password" label="Password" hint="At least 8 characters">
-            <UInput v-model="admin.password" type="password" size="xl" class="w-full" autocomplete="new-password" />
-          </UFormField>
-          <UFormField name="confirm" label="Confirm password">
-            <UInput v-model="admin.confirm" type="password" size="xl" class="w-full" autocomplete="new-password" />
-          </UFormField>
-          <UButton
-            type="submit"
-            block
-            size="xl"
-            :loading="pending === 'bootstrap'"
-            icon="i-lucide-user-round-plus"
-          >
-            Create administrator
+        <!-- First run: the full wizard lives at /setup -->
+        <div v-if="needsBootstrap" class="flex flex-col gap-4">
+          <p class="text-sm text-muted">
+            This console has no administrator yet. Continue in the setup wizard.
+          </p>
+          <UButton to="/setup" block size="xl" icon="i-lucide-wand-sparkles">
+            Open setup wizard
           </UButton>
-        </UForm>
+        </div>
 
         <!-- Sign-in, password step -->
         <UForm

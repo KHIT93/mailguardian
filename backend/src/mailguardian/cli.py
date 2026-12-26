@@ -11,7 +11,7 @@ from that_depends import container_context
 from mailguardian.models import User
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_password
-from mailguardian.services import policy, seed
+from mailguardian.services import instance_config, policy, seed
 from mailguardian.services.seed import DEMO_PASSWORD
 
 app = typer.Typer(help="MailGuardian management CLI", no_args_is_help=True)
@@ -61,9 +61,8 @@ async def _upsert_admin(
         typer.echo(f"Updated administrator {user.email}")
 
 
-@app.command("db-upgrade")
-def db_upgrade() -> None:
-    """Apply database migrations to head."""
+def _run_db_upgrade() -> None:
+    """Apply Alembic migrations to head."""
     from alembic.config import Config
 
     from alembic import command
@@ -72,7 +71,29 @@ def db_upgrade() -> None:
     config = Config(str(backend_root / "alembic.ini"))
     config.set_main_option("script_location", str(backend_root / "alembic"))
     command.upgrade(config, "head")
+
+
+@app.command("db-upgrade")
+def db_upgrade() -> None:
+    """Apply database migrations to head."""
+    _run_db_upgrade()
     typer.echo("Database is up to date")
+
+
+@app.command("upgrade")
+def upgrade() -> None:
+    """Apply Alembic migrations and bring versioned config to current (#241)."""
+    _run_db_upgrade()
+
+    async def _run() -> int:
+        async with container_context(CoreContainer):
+            session = await CoreContainer.db_session()
+            config = await instance_config.upgrade_config(session)
+            await session.commit()
+            return config.version
+
+    version = asyncio.run(_run())
+    typer.echo(f"Database and configuration are up to date (config v{version})")
 
 
 @app.command("policy-sync")
