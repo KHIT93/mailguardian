@@ -163,6 +163,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `NuxtLayout`, so every page rendered bare — the dashboard shell,
   sign-in frame and the old header alike. Found while testing the
   account security screens against a fresh install.
+- The find-and-release browser test runs green in CI at last: the
+  shared table renders its desktop and stacked-phone rows side by side
+  (one hidden by CSS), so the quarantined subject and its Open-detail
+  link each matched twice and Playwright's strict mode failed the test
+  on its first run and every one since. The spec takes `.first()` on
+  both matches — the pattern the signals-panel test already
+  documented.
 
 ### Changed
 

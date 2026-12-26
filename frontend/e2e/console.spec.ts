@@ -54,12 +54,18 @@ test('sign in, find a message, release it', async ({ page }) => {
   await page
     .getByPlaceholder('Search sender, subject, recipient, queue id…')
     .fill('Verify your PayPal')
-  await expect(page.getByText('Verify your PayPal account now')).toBeVisible()
+  // The table renders its desktop and stacked-phone rows side by side
+  // (one hidden by CSS), so the subject matches twice — .first() it.
+  await expect(
+    page.getByText('Verify your PayPal account now').first(),
+  ).toBeVisible()
 
   // --- open it and release after the built-in re-scan -------------------
-  // the quarantine rows link through their Open detail action
+  // the quarantine rows link through their Open detail action; the same
+  // stacked-phone duplication doubles that link, so .first() it too
   await page
     .getByRole('link', { name: /Open detail for message from paypa1/ })
+    .first()
     .click()
   await expect(page).toHaveURL(/\/messages\//)
   await expect(page.getByRole('button', { name: 'Mark spam' })).toBeVisible()
