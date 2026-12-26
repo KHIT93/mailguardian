@@ -97,6 +97,11 @@ async def delete_stored_message(
     )
     for entry in transport.all():
         await session.delete(entry)
+    # Flush the child deletes before deleting the parent: without ORM
+    # relationships SQLAlchemy cannot order the DELETEs itself, and
+    # PostgreSQL rejects deleting a message still referenced by its
+    # transport log rows.
+    await session.flush()
     if message.stored_path:
         store_file_path(settings, message.stored_path).unlink(missing_ok=True)
     await session.delete(message)

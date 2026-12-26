@@ -138,4 +138,22 @@ versioned instance configuration forward to the release's schema
 version. (`mgctl db-upgrade` remains available when you only want the
 database migrations.)
 
+## Operator CLI
+
+`mgctl` is also the daily operations companion: queue actions, message
+and quarantine handling, ingestion control, allow/block lists and
+per-domain policies, administration and reports. Sign in from any
+machine that can reach the console to store a long-lived API token:
+
+```bash
+mgctl login --url https://mail.example.org --email you@example.org
+mgctl queue list
+mgctl ingestion offset postfix.log_ingest 0   # replay from the start of the log
+```
+
+Tokens are managed from **Account → API tokens** in the console, or
+with `mgctl tokens`. Add `--json` before any subcommand for scripting;
+`MG_CLI_URL` / `MG_CLI_TOKEN` override the saved profile in CI. See
+[`docs/cli.md`](cli.md) for the full command reference.
+
 [uv]: https://docs.astral.sh/uv/

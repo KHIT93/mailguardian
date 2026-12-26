@@ -5,6 +5,70 @@ export type ClientOptions = {
 };
 
 /**
+ * ApiTokenCreate
+ *
+ * Creating a named long-lived token for the signed-in user.
+ */
+export type ApiTokenCreate = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * ApiTokenCreated
+ *
+ * A newly created token; the plaintext value is shown only once.
+ */
+export type ApiTokenCreated = {
+    /**
+     * Uuid
+     */
+    uuid: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * ApiTokenRead
+ *
+ * One API token as listed after creation.
+ */
+export type ApiTokenRead = {
+    /**
+     * Uuid
+     */
+    uuid: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+};
+
+/**
  * AuditLogRead
  *
  * One audit-log entry.
@@ -1045,6 +1109,18 @@ export type RegenerateRecoveryRequest = {
 };
 
 /**
+ * SchedulerOffsetUpdate
+ *
+ * Rewinding or advancing a log-ingestion task's file offset.
+ */
+export type SchedulerOffsetUpdate = {
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
  * SchedulerTaskCreate
  *
  * Scheduling a registered handler.
@@ -1658,6 +1734,79 @@ export type VolumePoint = {
      */
     other: number;
 };
+
+export type ListApiTokensApiV1AuthApiTokensGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/api-tokens';
+};
+
+export type ListApiTokensApiV1AuthApiTokensGetResponses = {
+    /**
+     * Response List Api Tokens Api V1 Auth Api Tokens Get
+     *
+     * Successful Response
+     */
+    200: Array<ApiTokenRead>;
+};
+
+export type ListApiTokensApiV1AuthApiTokensGetResponse = ListApiTokensApiV1AuthApiTokensGetResponses[keyof ListApiTokensApiV1AuthApiTokensGetResponses];
+
+export type CreateApiTokenApiV1AuthApiTokensPostData = {
+    body: ApiTokenCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/api-tokens';
+};
+
+export type CreateApiTokenApiV1AuthApiTokensPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateApiTokenApiV1AuthApiTokensPostError = CreateApiTokenApiV1AuthApiTokensPostErrors[keyof CreateApiTokenApiV1AuthApiTokensPostErrors];
+
+export type CreateApiTokenApiV1AuthApiTokensPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: ApiTokenCreated;
+};
+
+export type CreateApiTokenApiV1AuthApiTokensPostResponse = CreateApiTokenApiV1AuthApiTokensPostResponses[keyof CreateApiTokenApiV1AuthApiTokensPostResponses];
+
+export type RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Token Uuid
+         */
+        token_uuid: string;
+    };
+    query?: never;
+    url: '/api/v1/auth/api-tokens/{token_uuid}';
+};
+
+export type RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteError = RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteErrors[keyof RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteErrors];
+
+export type RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteResponse = RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteResponses[keyof RevokeApiTokenApiV1AuthApiTokensTokenUuidDeleteResponses];
 
 export type ListAuditLogApiV1AuditLogGetData = {
     body?: never;
@@ -3068,6 +3217,36 @@ export type TriggerTaskApiV1SchedulerTaskUuidRunPostResponses = {
 };
 
 export type TriggerTaskApiV1SchedulerTaskUuidRunPostResponse = TriggerTaskApiV1SchedulerTaskUuidRunPostResponses[keyof TriggerTaskApiV1SchedulerTaskUuidRunPostResponses];
+
+export type SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutData = {
+    body: SchedulerOffsetUpdate;
+    path: {
+        /**
+         * Task Uuid
+         */
+        task_uuid: string;
+    };
+    query?: never;
+    url: '/api/v1/scheduler/{task_uuid}/offset';
+};
+
+export type SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutError = SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutErrors[keyof SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutErrors];
+
+export type SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: SchedulerTaskRead;
+};
+
+export type SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutResponse = SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutResponses[keyof SetTaskOffsetApiV1SchedulerTaskUuidOffsetPutResponses];
 
 export type SetupStatusApiV1SetupStatusGetData = {
     body?: never;

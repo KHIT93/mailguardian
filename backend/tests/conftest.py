@@ -155,6 +155,10 @@ def client(db_url: str, fake_redis: FakeRedis) -> Iterator[TestClient]:
 
     with TestClient(app) as test_client:
         yield test_client
+        # Release pooled connections before the portal's event loop closes;
+        # otherwise PostgreSQL tests leak a connection per test.
+        assert test_client.portal is not None
+        test_client.portal.call(test_engine.dispose)
 
     app.dependency_overrides.clear()
 

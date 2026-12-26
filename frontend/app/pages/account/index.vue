@@ -8,11 +8,14 @@ import { startRegistration } from '@simplewebauthn/browser'
 import QRCode from 'qrcode'
 import { z } from 'zod'
 import {
+  createApiTokenApiV1AuthApiTokensPost,
   deletePasskeyApiV1AuthPasskeysCredentialUuidDelete,
+  listApiTokensApiV1AuthApiTokensGet,
   listPasskeysApiV1AuthPasskeysGet,
   passkeyRegisterBeginApiV1AuthPasskeysRegisterBeginPost,
   passkeyRegisterFinishApiV1AuthPasskeysRegisterFinishPost,
   regenerateRecoveryCodesApiV1AuthRecoveryCodesPost,
+  revokeApiTokenApiV1AuthApiTokensTokenUuidDelete,
   totpDisableApiV1AuthTotpDisablePost,
   totpRegisterApiV1AuthTotpRegisterPost,
   totpVerifyApiV1AuthTotpVerifyPost,
@@ -256,6 +259,67 @@ async function removePasskey() {
   }
 }
 
+// --- API tokens ------------------------------------------------------------
+interface ApiTokenRow {
+  uuid: string
+  name: string
+  created_at: string
+  last_used_at: string | null
+}
+
+const apiTokens = ref<ApiTokenRow[]>([])
+const createdToken = ref<{ name: string; token: string } | null>(null)
+const tokenName = ref('')
+const tokenBusy = ref(false)
+
+async function loadApiTokens() {
+  const result = await listApiTokensApiV1AuthApiTokensGet()
+  if (!result.error && result.data) apiTokens.value = result.data as ApiTokenRow[]
+}
+
+onMounted(loadApiTokens)
+
+async function addApiToken() {
+  const name = tokenName.value.trim()
+  if (!name) return
+  tokenBusy.value = true
+  try {
+    const result = await createApiTokenApiV1AuthApiTokensPost({ body: { name } })
+    if (result.error || !result.data) throw result.error
+    createdToken.value = { name: result.data.name, token: result.data.token }
+    tokenName.value = ''
+    await loadApiTokens()
+    toast.add({ title: 'API token created', color: 'success' })
+  } catch (error: unknown) {
+    const { message } = apiFormErrors(error, 'Create token failed')
+    toast.add({ title: message || 'Create token failed', color: 'error' })
+  } finally {
+    tokenBusy.value = false
+  }
+}
+
+const removeTokenTarget = ref<ApiTokenRow | null>(null)
+const removingToken = ref(false)
+
+async function removeApiToken() {
+  if (!removeTokenTarget.value) return
+  removingToken.value = true
+  try {
+    const result = await revokeApiTokenApiV1AuthApiTokensTokenUuidDelete({
+      path: { token_uuid: removeTokenTarget.value.uuid },
+    })
+    if (result.error) throw result.error
+    removeTokenTarget.value = null
+    await loadApiTokens()
+    toast.add({ title: 'API token revoked', color: 'success' })
+  } catch (error: unknown) {
+    const { message } = apiFormErrors(error, 'Revoke failed')
+    toast.add({ title: message || 'Revoke failed', color: 'error' })
+  } finally {
+    removingToken.value = false
+  }
+}
+
 function fmtDate(value: string | null) {
   return value ? new Date(value).toLocaleString() : '—'
 }
@@ -483,6 +547,81 @@ function fmtDate(value: string | null) {
       </template>
     </UCard>
 
+    <!-- API tokens -->
+    <UCard>
+      <template #header>
+        <span class="font-semibold text-sm">API tokens</span>
+      </template>
+      <p class="text-sm text-muted mb-4">
+        Long-lived bearer tokens for the <code>mgctl</code> CLI and automation.
+        They act as you and stay valid until revoked — keep them secret.
+      </p>
+
+      <div
+        v-if="createdToken"
+        class="rounded-lg border border-default bg-muted/25 p-3 mb-4 space-y-2"
+      >
+        <p class="text-sm font-medium">
+          Token “{{ createdToken.name }}” created — copy it now, it will not be
+          shown again.
+        </p>
+        <code class="block rounded-md border border-default bg-default px-2 py-1.5 text-sm break-all select-all">{{ createdToken.token }}</code>
+        <UButton
+          size="xs"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-x"
+          @click="createdToken = null"
+        >
+          Dismiss
+        </UButton>
+      </div>
+
+      <div v-if="apiTokens.length" class="divide-y divide-default mb-4">
+        <div
+          v-for="token in apiTokens"
+          :key="token.uuid"
+          class="flex items-center justify-between gap-3 py-2"
+        >
+          <div class="min-w-0">
+            <p class="text-sm truncate">{{ token.name }}</p>
+            <p class="text-xs text-muted">
+              created {{ fmtDate(token.created_at) }}
+              · last used {{ fmtDate(token.last_used_at) }}
+            </p>
+          </div>
+          <UButton
+            variant="ghost"
+            color="error"
+            icon="i-lucide-trash-2"
+            :aria-label="`Revoke API token ${token.name}`"
+            @click="removeTokenTarget = token"
+          />
+        </div>
+      </div>
+      <p v-else class="text-sm text-muted mb-4">No API tokens yet.</p>
+
+      <div class="flex flex-wrap items-end gap-2">
+        <UFormField label="Token name">
+          <UInput
+            v-model="tokenName"
+            placeholder="e.g. laptop, ci"
+            maxlength="100"
+            class="w-56"
+            @keyup.enter="addApiToken"
+          />
+        </UFormField>
+        <UButton
+          icon="i-lucide-key-round"
+          :loading="tokenBusy"
+          :disabled="!tokenName.trim()"
+          @click="addApiToken"
+        >
+          Create token
+        </UButton>
+      </div>
+    </UCard>
+
     <!-- Domains -->
     <UCard>
       <template #header>
@@ -523,6 +662,17 @@ function fmtDate(value: string | null) {
       :loading="removingPasskey"
       @update:open="value => !value && (removeTarget = null)"
       @confirm="removePasskey"
+    />
+
+    <ConfirmAction
+      :open="removeTokenTarget !== null"
+      :title="`Revoke API token “${removeTokenTarget?.name}”?`"
+      description="Anything using this token stops authenticating immediately."
+      confirm-label="Revoke token"
+      confirm-icon="i-lucide-trash-2"
+      :loading="removingToken"
+      @update:open="value => !value && (removeTokenTarget = null)"
+      @confirm="removeApiToken"
     />
   </div>
 

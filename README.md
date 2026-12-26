@@ -24,7 +24,7 @@ backend/           uv-managed FastAPI service (API, models, migrations)
 frontend/          Nuxt 4 + Nuxt UI v4 application
 docker-compose.yml development infrastructure (PostgreSQL, Redis)
 ROADMAP.md         the rebuild plan and its phases
-docs/              installation and operations documentation
+docs/              installation, operations and CLI documentation
 ```
 
 ## Development quickstart
@@ -64,6 +64,21 @@ The UI is served at <http://localhost:3000>.
 cd backend && uv run pytest && uv run ruff check .
 cd frontend && npm run build
 ```
+
+## Operator CLI
+
+`mgctl` ships with the backend. Local lifecycle commands (`upgrade`,
+`create-admin`, `seed-demo`, …) run on the server; daily operations
+sign in to the console with a long-lived API token:
+
+```bash
+cd backend
+uv run mgctl login --url http://localhost:8000 --email admin@example.org
+uv run mgctl --help
+```
+
+See [docs/cli.md](docs/cli.md) for the command groups, JSON output and
+automation variables.
 
 ## License
 

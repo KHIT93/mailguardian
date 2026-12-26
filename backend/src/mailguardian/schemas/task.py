@@ -22,6 +22,12 @@ class SchedulerTaskUpdate(BaseModel):
     interval_seconds: int | None = Field(default=None, ge=30, le=86_400 * 7)
 
 
+class SchedulerOffsetUpdate(BaseModel):
+    """Rewinding or advancing a log-ingestion task's file offset."""
+
+    offset: int = Field(ge=0)
+
+
 class SchedulerTaskRead(BaseModel):
     """A scheduled task and its last outcome."""
 

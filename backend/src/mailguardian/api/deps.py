@@ -15,7 +15,7 @@ from redis.asyncio import Redis
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from mailguardian.models import User, UserDomain, UserSession
+from mailguardian.models import ApiToken, User, UserDomain, UserSession
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_token
 from mailguardian.services.geoip import GeoIPService
@@ -109,27 +109,41 @@ async def get_current_user(
             detail="Not authenticated",
         )
     token_hash = hash_token(credentials.credentials)
+    now = utcnow()
+    user_id: int | None = None
     user_session = (
         await session.exec(
             select(UserSession)
             .where(UserSession.token_hash == token_hash)
             .where(UserSession.revoked_at.is_(None))
-            .where(UserSession.expires_at > utcnow())
+            .where(UserSession.expires_at > now)
         )
     ).first()
-    if user_session is None:
+    if user_session is not None:
+        user_session.last_used_at = now
+        session.add(user_session)
+        user_id = user_session.user_id
+    else:
+        api_token = (
+            await session.exec(
+                select(ApiToken).where(ApiToken.token_hash == token_hash)
+            )
+        ).first()
+        if api_token is not None:
+            api_token.last_used_at = now
+            session.add(api_token)
+            user_id = api_token.user_id
+    if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",
         )
-    user = await session.get(User, user_session.user_id)
+    user = await session.get(User, user_id)
     if user is None or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",
         )
-    user_session.last_used_at = utcnow()
-    session.add(user_session)
     await session.commit()
     return user
 

@@ -32,6 +32,14 @@ def new_session_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+API_TOKEN_PREFIX = "mg_"
+
+
+def new_api_token() -> str:
+    """Generate a fresh long-lived API token (plaintext, shown once)."""
+    return API_TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
 def hash_token(token: str) -> str:
     """Hash a session or recovery token for storage."""
     return hashlib.sha256(token.encode()).hexdigest()

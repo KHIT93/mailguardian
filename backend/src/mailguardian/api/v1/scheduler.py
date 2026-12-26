@@ -10,6 +10,7 @@ from mailguardian.audit import log_action
 from mailguardian.models import SchedulerTask
 from mailguardian.scheduler import handlers
 from mailguardian.schemas.task import (
+    SchedulerOffsetUpdate,
     SchedulerTaskCreate,
     SchedulerTaskRead,
     SchedulerTaskUpdate,
@@ -17,6 +18,9 @@ from mailguardian.schemas.task import (
 from mailguardian.utils import utcnow
 
 router = APIRouter(prefix="/scheduler", tags=["scheduler"])
+
+# Only the log-ingestion tasks carry a byte offset in their payload.
+LOG_INGEST_TASKS = ("postfix.log_ingest", "rspamd.log_ingest")
 
 
 async def _get_task_or_404(
@@ -112,3 +116,42 @@ async def trigger_task(
     session.add(task)
     await session.commit()
     return {"status": "scheduled"}
+
+
+@router.put("/{task_uuid}/offset")
+async def set_task_offset(
+    task_uuid: uuidlib.UUID,
+    payload: SchedulerOffsetUpdate,
+    admin: AdminUserDep,
+    session: SessionDep,
+) -> SchedulerTaskRead:
+    """Set a log-ingestion task's byte offset for backfill or replay.
+
+    The task becomes due immediately so the next runner tick picks the
+    new offset up; the change is audited with both values.
+    """
+    task = await _get_task_or_404(session, task_uuid)
+    if task.name not in LOG_INGEST_TASKS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Offsets apply only to log-ingestion tasks",
+        )
+    previous = task.payload.get("offset")
+    task.payload = {**task.payload, "offset": payload.offset}
+    task.next_run_at = utcnow()
+    session.add(task)
+    await log_action(
+        session,
+        action="scheduler.offset_updated",
+        actor_id=admin.id,
+        target_type="scheduler_task",
+        target_id=task.uuid,
+        detail={
+            "name": task.name,
+            "from": previous,
+            "to": payload.offset,
+        },
+    )
+    await session.commit()
+    await session.refresh(task)
+    return SchedulerTaskRead.model_validate(task)

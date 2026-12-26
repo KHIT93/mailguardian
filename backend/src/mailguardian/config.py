@@ -126,6 +126,14 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30
 
+    # CLI companion (`mgctl`): optional overrides for the saved profile.
+    # The CLI stores its server URL and bearer token in a config file
+    # (default ~/.config/mailguardian/cli.toml); these variables win over
+    # the file and suit CI/automation without a login step.
+    cli_url: str | None = None
+    cli_token: str | None = None
+    cli_config_file: str | None = None
+
     @property
     def sqlalchemy_url(self) -> str:
         """The SQLAlchemy URL: the explicit override, or assembled components.

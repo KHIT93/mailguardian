@@ -73,6 +73,65 @@ def test_trigger_marks_task_due(client: TestClient) -> None:
     assert response.status_code == 202
 
 
+def test_log_ingest_offset_can_be_reset_and_is_audited(client: TestClient) -> None:
+    token = bootstrap(client)["token"]
+    headers = auth_headers(token)
+    task = client.post(
+        API,
+        json={
+            "name": "postfix.log_ingest",
+            "interval_seconds": 300,
+            "payload": {"offset": 4096},
+        },
+        headers=headers,
+    ).json()
+
+    updated = client.put(
+        f"{API}/{task['uuid']}/offset", json={"offset": 128}, headers=headers
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["payload"]["offset"] == 128
+
+    audit = client.get(
+        "/api/v1/audit-log",
+        params={"action": "scheduler.offset_updated"},
+        headers=headers,
+    ).json()
+    assert len(audit) == 1
+    assert audit[0]["detail"] == {
+        "name": "postfix.log_ingest",
+        "from": 4096,
+        "to": 128,
+    }
+    assert audit[0]["target_id"] == task["uuid"]
+
+
+def test_offset_rejects_non_ingest_tasks_and_negative_values(
+    client: TestClient,
+) -> None:
+    token = bootstrap(client)["token"]
+    headers = auth_headers(token)
+    cleanup = client.post(
+        API, json={"name": "sessions.cleanup", "interval_seconds": 300}, headers=headers
+    ).json()
+
+    not_ingest = client.put(
+        f"{API}/{cleanup['uuid']}/offset", json={"offset": 10}, headers=headers
+    )
+    assert not_ingest.status_code == 422
+
+    ingest = client.post(
+        API,
+        json={"name": "rspamd.log_ingest", "interval_seconds": 300},
+        headers=headers,
+    ).json()
+    negative = client.put(
+        f"{API}/{ingest['uuid']}/offset", json={"offset": -1}, headers=headers
+    )
+    assert negative.status_code == 422
+
+
 def test_run_due_tasks_executes_handler_with_payload(
     run_db: Callable[[SessionFn], Any]
 ) -> None:

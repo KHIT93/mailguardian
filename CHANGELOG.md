@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The CLI companion (`mgctl`) grows into the web app's power-user
+  sibling (#244): grouped API-backed commands cover the full daily
+  surface — `queue` (list/hold/release/requeue/delete), `messages`
+  (browse/show/download/preview, quarantine release, mark spam/ham,
+  resend, bulk delete), `ingestion` (scheduler task inspection,
+  create/run/enable/disable/interval, and log-ingestion byte-offset
+  resets through the new audited `PUT /scheduler/{uuid}/offset`
+  action), `lists` and `policies` (allow/block entries and domain
+  threshold/symbol tuning), `domains`, `users`, `nodes`, `stats`,
+  `audit`, `transport`, `symbols`, `learn`, plus `status`, `whoami`,
+  `login`/`logout` and `tokens`. Existing server-side lifecycle commands
+  (`create-admin`, `db-upgrade`, `upgrade`, `policy-sync`,
+  `geoip-update`, `seed-demo`) stay top-level and in-process. `--json`
+  gives scripting-friendly output, errors exit 1 without tracebacks,
+  destructive actions confirm unless `--yes`. Authentication uses new
+  long-lived, hashed API tokens (`mg_…`, `GET/POST/DELETE
+  /auth/api-tokens`, audited, owner-scoped, removable from Account →
+  API tokens in the console) created by `mgctl login` and stored in
+  `~/.config/mailguardian/cli.toml` (mode 0600), with `MG_CLI_URL` /
+  `MG_CLI_TOKEN` / `MG_CLI_CONFIG_FILE` overrides for automation.
+  Docs live in `docs/cli.md`; tests cover token lifecycle, offset
+  auditing and CLI↔API integration.
 - First-run setup wizard and versioned configuration (#241): a fresh
   install lands on `/setup` — administrator (with the installer's
   one-time `MG_BOOTSTRAP_TOKEN` when configured; `POST /auth/bootstrap`
@@ -128,6 +150,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Bulk-deleting a message now removes its transport-log entries before
+  the parent row, fixing a foreign-key failure on PostgreSQL when the
+  message had relay attempts.
 - The score ruler's threshold legend reads as one left-aligned block —
   three stacked lines under the track. The first fix (one row,
   absolutely positioned) collided its labels; the second (each line
