@@ -21,7 +21,7 @@ PIDS=()
 # Fail fast if the throwaway ports are busy: a leftover server would
 # answer the health check and the test would run against the wrong
 # stack (or a stale build).
-for port in 8010 3002; do
+for port in 8010 3002 11333 11334; do
   if ss -ltn | grep -q ":$port "; then
     echo "e2e: port $port is busy — stop the process using it first." >&2
     exit 1
@@ -35,7 +35,7 @@ cleanup() {
   # `uv run` spawns a child that outlives the subshell it was started
   # from — stop the actual listener by port.
   local pid
-  for port in 8010 11333; do
+  for port in 8010 11333 11334; do
     pid=$(ss -ltnp 2>/dev/null | grep ":$port " | grep -oP 'pid=\K[0-9]+' | head -1)
     [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
   done

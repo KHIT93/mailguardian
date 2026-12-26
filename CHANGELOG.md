@@ -170,6 +170,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on its first run and every one since. The spec takes `.first()` on
   both matches — the pattern the signals-panel test already
   documented.
+- The e2e stack stopped answering half the console with 502s: the fake
+  Rspamd was worker-only (`POST /checkv2` on :11333), while the live
+  thresholds the Score Ruler fetches (`/symbols/thresholds`), the
+  learn stats and the dashboard's Rspamd probe all speak to the
+  controller on :11334, where nothing listened. The fake now serves
+  both workers — the scan on :11333 and the controller surface
+  (`/ping`, `/stat`, `/actions`, `/symbols`, `/learnspam`,
+  `/learnham`) on :11334, answering with the classic default
+  thresholds — and the local `scripts/e2e.sh` guards and cleans both
+  ports. The spec also logs any 4xx/5xx response with its URL, so the
+  next quiet failure names itself in the output.
 
 ### Changed
 

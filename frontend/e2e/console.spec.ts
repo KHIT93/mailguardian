@@ -9,6 +9,21 @@ import { expect, test } from '@playwright/test'
 // flagship — fully authenticated, never seen before — must show the
 // Signals panel with its prose and the two-score story.
 
+// Surface failures when a test fails: client-side errors, console
+// errors, and any HTTP response the stack answered with 4xx/5xx (the
+// URL pinpoints which endpoint misbehaved).
+function surfaceFailures(page: import('@playwright/test').Page) {
+  page.on('pageerror', error => console.log('PAGEERROR:', error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') console.log('CONSOLE:', message.text())
+  })
+  page.on('response', response => {
+    if (response.status() >= 400) {
+      console.log(`HTTP ${response.status()}: ${response.request().method()} ${response.url()}`)
+    }
+  })
+}
+
 async function signInAsAdmin(page: import('@playwright/test').Page) {
   await page.goto('/login')
   // Fill and click only once Nuxt has mounted: before hydration the
@@ -36,11 +51,7 @@ async function signInAsAdmin(page: import('@playwright/test').Page) {
 }
 
 test('sign in, find a message, release it', async ({ page }) => {
-  // Surface client-side errors when this test fails.
-  page.on('pageerror', error => console.log('PAGEERROR:', error.message))
-  page.on('console', message => {
-    if (message.type() === 'error') console.log('CONSOLE:', message.text())
-  })
+  surfaceFailures(page)
 
   await signInAsAdmin(page)
 
@@ -81,10 +92,7 @@ test('sign in, find a message, release it', async ({ page }) => {
 })
 
 test('the signals panel explains a signal-quarantined message', async ({ page }) => {
-  page.on('pageerror', error => console.log('PAGEERROR:', error.message))
-  page.on('console', message => {
-    if (message.type() === 'error') console.log('CONSOLE:', message.text())
-  })
+  surfaceFailures(page)
 
   await signInAsAdmin(page)
 
