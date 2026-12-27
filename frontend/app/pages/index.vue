@@ -39,14 +39,15 @@ const phases = [
   { name: 'Phase 0', title: 'Foundation', status: 'done' },
   { name: 'Phase 1', title: 'First end-to-end mail path', status: 'done' },
   { name: 'Phase 1½', title: 'Identifiers & wiring', status: 'done' },
-  { name: 'Phase 2', title: 'Policy & quarantine UX', status: 'next' },
-  { name: 'Phase 3', title: 'Signal Engine MVP', status: 'planned' },
-  { name: 'Phase 4', title: 'Multi-node & launch', status: 'planned' },
+  { name: 'Phase 2', title: 'Policy & quarantine UX', status: 'done' },
+  { name: 'Phase 2.1', title: 'UI polish & console refinements', status: 'done' },
+  { name: 'Phase 3', title: 'Signal Engine MVP', status: 'done' },
+  { name: 'Phase 4', title: 'Multi-node, packaging, launch', status: 'in progress' },
 ] as const
 
 const statusColor = {
   done: 'success',
-  next: 'primary',
+  'in progress': 'primary',
   planned: 'neutral',
 } as const
 </script>
@@ -118,7 +119,7 @@ const statusColor = {
           class="flex items-center justify-between gap-4 rounded-lg border border-default p-3"
         >
           <div class="flex items-center gap-3">
-            <span class="text-sm font-medium text-muted w-16">{{ phase.name }}</span>
+            <span class="text-sm font-medium text-muted w-20">{{ phase.name }}</span>
             <span>{{ phase.title }}</span>
           </div>
           <UBadge :color="statusColor[phase.status]" variant="subtle">
