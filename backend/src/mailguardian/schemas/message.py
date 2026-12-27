@@ -114,6 +114,30 @@ class MessageTransportRead(BaseModel):
     detail: str | None
 
 
+class MessageReceivedHopRead(BaseModel):
+    """One hop of the Received chain, ordered origin-first (#260).
+
+    ``from_host`` is the sender's claimed HELO/rDNS name (unverified).
+    ``is_public`` separates globally routable hops from internal ones;
+    ``country`` is filled by the route from the local GeoIP database for
+    public hops, so it is None while GeoIP is off. ``is_originating``
+    marks the first public hop in origin-first order — a heuristic, not
+    proof, since Received headers are unauthenticated and can be forged.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    position: int
+    from_host: str | None
+    rdns: str | None
+    ip: str | None
+    is_public: bool
+    by_host: str | None
+    timestamp: datetime | None
+    country: str | None = None
+    is_originating: bool = False
+
+
 class TransportEntryRead(BaseModel):
     """One relay attempt in the full processing log, with its message
     handle when the entry is correlated."""
@@ -139,6 +163,8 @@ class MessageDetail(BaseModel):
 
     message: MessageRead
     headers: list[MessageHeaderRead]
+    relay_path: list[MessageReceivedHopRead]
+    originating_ip: str | None = None
     scan_reports: list[MessageScanReportRead]
     rbl_reports: list[MessageRblRead]
     signals: list[MessageSignalRead]

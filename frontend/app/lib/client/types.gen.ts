@@ -574,6 +574,14 @@ export type MessageDetail = {
      */
     headers: Array<MessageHeaderRead>;
     /**
+     * Relay Path
+     */
+    relay_path: Array<MessageReceivedHopRead>;
+    /**
+     * Originating Ip
+     */
+    originating_ip?: string | null;
+    /**
      * Scan Reports
      */
     scan_reports: Array<MessageScanReportRead>;
@@ -769,6 +777,57 @@ export type MessageRead = {
      * Client Country
      */
     client_country?: string | null;
+};
+
+/**
+ * MessageReceivedHopRead
+ *
+ * One hop of the Received chain, ordered origin-first (#260).
+ *
+ * ``from_host`` is the sender's claimed HELO/rDNS name (unverified).
+ * ``is_public`` separates globally routable hops from internal ones;
+ * ``country`` is filled by the route from the local GeoIP database for
+ * public hops, so it is None while GeoIP is off. ``is_originating``
+ * marks the first public hop in origin-first order — a heuristic, not
+ * proof, since Received headers are unauthenticated and can be forged.
+ */
+export type MessageReceivedHopRead = {
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * From Host
+     */
+    from_host: string | null;
+    /**
+     * Rdns
+     */
+    rdns: string | null;
+    /**
+     * Ip
+     */
+    ip: string | null;
+    /**
+     * Is Public
+     */
+    is_public: boolean;
+    /**
+     * By Host
+     */
+    by_host: string | null;
+    /**
+     * Timestamp
+     */
+    timestamp: string | null;
+    /**
+     * Country
+     */
+    country?: string | null;
+    /**
+     * Is Originating
+     */
+    is_originating?: boolean;
 };
 
 /**

@@ -28,6 +28,7 @@ from mailguardian.models import (
     Message,
     MessageHeader,
     MessageRblReport,
+    MessageReceivedHop,
     MessageScanReport,
     MessageSignal,
     MessageTransportEntry,
@@ -41,6 +42,7 @@ from mailguardian.schemas.message import (
     MessagePreview,
     MessageRblRead,
     MessageRead,
+    MessageReceivedHopRead,
     MessageScanReportRead,
     MessageSignalRead,
     MessageTransportRead,
@@ -59,6 +61,30 @@ def _with_country(geoip: GeoIPDep, item: MessageRead) -> MessageRead:
     """
     item.client_country = geoip.country(item.client_ip)
     return item
+
+
+def _relay_path(
+    geoip: GeoIPDep, hops: list[MessageReceivedHop]
+) -> tuple[list[MessageReceivedHopRead], str | None]:
+    """Build the relay path, resolving public hops through local GeoIP.
+
+    Hops are already stored origin-first. The originating IP is the first
+    public hop in that order (#260) — a heuristic, because Received
+    headers on the sender's side are unauthenticated and can be forged.
+    Country is looked up at request time so toggling GeoIP also applies
+    to messages registered earlier.
+    """
+    items: list[MessageReceivedHopRead] = []
+    originating_ip: str | None = None
+    for hop in hops:
+        item = MessageReceivedHopRead.model_validate(hop)
+        if hop.is_public and hop.ip:
+            item.country = geoip.country(hop.ip)
+            if originating_ip is None:
+                originating_ip = hop.ip
+                item.is_originating = True
+        items.append(item)
+    return items, originating_ip
 
 _HTML_CLEANER = Cleaner(
     scripts=True,
@@ -206,6 +232,14 @@ async def get_message(
             .order_by(MessageHeader.position)
         )
     ).all()
+    hops = (
+        await session.exec(
+            select(MessageReceivedHop)
+            .where(MessageReceivedHop.message_id == message.id)
+            .order_by(MessageReceivedHop.position)
+        )
+    ).all()
+    relay_path, originating_ip = _relay_path(geoip, list(hops))
     scan_reports = (
         await session.exec(
             select(MessageScanReport)
@@ -235,6 +269,8 @@ async def get_message(
     return MessageDetail(
         message=_with_country(geoip, MessageRead.from_message(message)),
         headers=[MessageHeaderRead.model_validate(h) for h in headers],
+        relay_path=relay_path,
+        originating_ip=originating_ip,
         scan_reports=[MessageScanReportRead.model_validate(r) for r in scan_reports],
         rbl_reports=[MessageRblRead.model_validate(r) for r in rbl_reports],
         signals=[MessageSignalRead.model_validate(s) for s in signal_rows],

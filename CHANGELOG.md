@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Relay path and hop-aware GeoIP (#260): every `Received` header is
+  parsed at ingestion (RFC 5321 §4.4 — IPv6 and `IPv6:` literals, IPs
+  hidden in comments or parenthesized forward chains, missing rDNS,
+  malformed entries, lying HELO names) into a new
+  `message_received_hops` table stored origin-first with each hop's
+  claimed host, rDNS, IP, public/internal classification and timestamp.
+  The message detail returns the full chain plus `originating_ip` — the
+  first public hop in origin-first order, documented as a hint because
+  unauthenticated Received headers can be forged — and resolves each
+  public hop's country through the existing local GeoIP service at
+  request time, so toggling GeoIP also works for older messages. The
+  detail view gains a "Relay path" section: host, IP, country and
+  timestamp per hop, internal hops marked, malformed entries still
+  visible, the originating IP called out, and the same path without
+  countries when GeoIP is off. The demo seeder grows awkward Received
+  chains in its established corpus style.
 - The CLI companion (`mgctl`) grows into the web app's power-user
   sibling (#244): grouped API-backed commands cover the full daily
   surface — `queue` (list/hold/release/requeue/delete), `messages`

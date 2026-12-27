@@ -19,10 +19,12 @@ from mailguardian.models import (
     Message,
     MessageHeader,
     MessageRblReport,
+    MessageReceivedHop,
     MessageScanReport,
     MessageSignal,
     MessageTransportEntry,
 )
+from mailguardian.parsers.received import parse_received_chain
 from mailguardian.services import policy
 from mailguardian.services.rspamd import RspamdCheckResult
 from mailguardian.utils import utcnow
@@ -88,7 +90,13 @@ async def delete_stored_message(
     DELETE cascade); the stored file is unlinked when present. The
     caller commits the transaction.
     """
-    for model in (MessageHeader, MessageRblReport, MessageScanReport, MessageSignal):
+    for model in (
+        MessageHeader,
+        MessageReceivedHop,
+        MessageRblReport,
+        MessageScanReport,
+        MessageSignal,
+    ):
         rows = await session.exec(select(model).where(model.message_id == message.id))
         for row in rows.all():
             await session.delete(row)
@@ -164,6 +172,25 @@ async def register_message(
         session.add(
             MessageHeader(
                 message_id=message.id, position=position, name=name, value=value
+            )
+        )
+
+    # Parse the Received chain once at ingestion; the hops are stored in
+    # chronological (origin-first) order for the relay-path view (#260).
+    received_values = [
+        value for name, value in headers if name.strip().lower() == "received"
+    ]
+    for position, hop in enumerate(parse_received_chain(received_values)):
+        session.add(
+            MessageReceivedHop(
+                message_id=message.id,
+                position=position,
+                from_host=hop.from_host,
+                rdns=hop.rdns,
+                ip=hop.ip,
+                is_public=hop.is_public,
+                by_host=hop.by_host,
+                timestamp=hop.timestamp,
             )
         )
 

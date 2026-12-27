@@ -82,6 +82,34 @@ class MessageHeader(SQLModel, table=True):
     value: str
 
 
+class MessageReceivedHop(SQLModel, table=True):
+    """One parsed Received header hop, in origin-first relay order (#260).
+
+    ``position`` counts from 0 at the earliest hop (the bottom of the raw
+    Received headers) to the connecting hop nearest MailGuardian.
+    ``from_host`` is the sender's claimed HELO/rDNS name — unverified —
+    and ``is_public`` marks globally routable addresses versus internal
+    hops. Country is not stored here: the API resolves it through the
+    local GeoIP service at read time so toggling GeoIP works for old
+    messages too.
+    """
+
+    __tablename__ = "message_received_hops"
+
+    id: int | None = Field(default=None, primary_key=True)
+    message_id: int = Field(foreign_key="messages.id", index=True)
+    position: int = Field(default=0)
+    from_host: str | None = None
+    rdns: str | None = None
+    ip: str | None = None
+    is_public: bool = Field(default=False)
+    by_host: str | None = None
+    timestamp: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),
+    )
+
+
 class MessageScanReport(SQLModel, table=True):
     """The persisted, engine-agnostic record of one symbol result from one
     scanning engine (GLOSSARY: Scan Report)."""

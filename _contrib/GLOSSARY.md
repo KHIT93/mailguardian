@@ -45,6 +45,14 @@ _Avoid_: recheck
 The Postfix-side record of relay attempts for a message.
 _Avoid_: mail log, delivery log (those name the ingestion sources)
 
+**Relay Path**:
+The parsed `Received` header chain of a message, shown origin-first with
+each hop's claimed host, IP, public/internal classification, timestamp and
+(when GeoIP is on) country. The originating IP is the first public hop — a
+hint, not proof, because `Received` headers are unauthenticated and can be
+forged.
+_Avoid_: hop list, route trace
+
 **Resend**:
 Re-injecting a stored message into the mail flow when delivery never
 happened.

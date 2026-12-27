@@ -34,6 +34,9 @@ const { data: thresholds } = await useAsyncData<MetricThreshold[] | null>(
 )
 
 const message = computed(() => detail.value?.message)
+const originatingHop = computed(
+  () => detail.value?.relay_path.find(hop => hop.is_originating) ?? null,
+)
 
 const busy = ref(false)
 
@@ -245,6 +248,78 @@ const headersOpen = ref(false)
         </div>
       </UCard>
     </div>
+
+    <!-- Relay path: the parsed Received chain, origin first (#260) -->
+    <section v-if="detail?.relay_path.length" class="space-y-2">
+      <h2 class="text-lg font-semibold flex items-center gap-2 flex-wrap">
+        <UIcon name="i-lucide-route" class="size-5" />
+        Relay path
+        <span class="text-muted text-sm font-normal">
+          {{ detail.relay_path.length }} {{ detail.relay_path.length === 1 ? 'hop' : 'hops' }}
+        </span>
+        <UBadge
+          v-if="detail.originating_ip"
+          color="primary"
+          variant="subtle"
+          class="ml-auto font-mono"
+        >
+          originating IP {{ detail.originating_ip }}<template v-if="originatingHop?.country"> · {{ originatingHop.country }}</template>
+        </UBadge>
+      </h2>
+      <div class="rounded-lg border border-default divide-y divide-default">
+        <div
+          v-for="hop in detail.relay_path"
+          :key="hop.position"
+          class="px-4 py-3 flex items-start gap-3"
+          :class="hop.is_originating ? 'bg-primary/5' : ''"
+        >
+          <span class="text-xs font-mono text-muted w-5 text-right shrink-0 pt-0.5">
+            {{ hop.position + 1 }}
+          </span>
+          <UIcon
+            :name="hop.is_originating ? 'i-lucide-map-pin' : 'i-lucide-arrow-down'"
+            class="size-4 mt-0.5 shrink-0"
+            :class="hop.is_originating ? 'text-primary' : 'text-muted'"
+          />
+          <div class="min-w-0 flex-1 space-y-1">
+            <div
+              v-if="hop.from_host || hop.rdns || hop.by_host"
+              class="flex items-baseline gap-2 flex-wrap text-sm"
+            >
+              <span class="font-semibold break-all">{{ hop.from_host || hop.rdns || 'unknown sender' }}</span>
+              <UIcon name="i-lucide-arrow-right" class="size-3.5 text-muted self-center shrink-0" />
+              <span class="break-all">{{ hop.by_host || 'unknown receiver' }}</span>
+              <UBadge v-if="hop.is_originating" color="primary" variant="subtle" size="sm">
+                originating IP
+              </UBadge>
+              <UBadge v-if="hop.ip && !hop.is_public" color="neutral" variant="subtle" size="sm">
+                internal
+              </UBadge>
+            </div>
+            <p v-if="hop.rdns && hop.rdns !== hop.from_host" class="text-xs text-muted">
+              rDNS <span class="font-mono">{{ hop.rdns }}</span>
+            </p>
+            <div class="flex items-center gap-2 flex-wrap text-xs">
+              <span v-if="hop.ip" class="font-mono">{{ hop.ip }}</span>
+              <UBadge v-if="hop.country" color="primary" variant="subtle" size="sm">
+                {{ hop.country }}
+              </UBadge>
+              <span class="text-muted">{{ fmtDate(hop.timestamp) }}</span>
+            </div>
+            <p
+              v-if="!hop.from_host && !hop.rdns && !hop.by_host && !hop.ip && !hop.timestamp"
+              class="text-sm text-muted italic"
+            >
+              Unparsed Received header
+            </p>
+          </div>
+        </div>
+      </div>
+      <p class="text-xs text-muted flex items-start gap-1.5">
+        <UIcon name="i-lucide-info" class="size-3.5 mt-0.5 shrink-0" />
+        Origin-first order. The originating IP is the first public hop — a hint, not proof: Received headers are unauthenticated and can be forged.
+      </p>
+    </section>
 
     <!-- Signals: the differentiator, visible (#239) -->
     <SignalsPanel :signals="detail?.signals ?? []" :weight="message.signal_weight" />

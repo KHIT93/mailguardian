@@ -14,6 +14,7 @@ from mailguardian.models.message import (
     Message,
     MessageHeader,
     MessageRblReport,
+    MessageReceivedHop,
     MessageScanReport,
     MessageTransportEntry,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "Message",
     "MessageHeader",
     "MessageRblReport",
+    "MessageReceivedHop",
     "MessageScanReport",
     "MessageSignal",
     "MessageTransportEntry",

@@ -8,7 +8,13 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from mailguardian.config import Settings
-from mailguardian.models import Domain, Message, MessageScanReport, User
+from mailguardian.models import (
+    Domain,
+    Message,
+    MessageReceivedHop,
+    MessageScanReport,
+    User,
+)
 from mailguardian.services import ingestion, seed
 
 SessionFn = Callable[[AsyncSession], Awaitable[Any]]
@@ -27,6 +33,7 @@ def test_seed_demo_data_covers_the_awkward_cases(
         domains = (await session.exec(select(Domain))).all()
         users = (await session.exec(select(User))).all()
         reports = (await session.exec(select(MessageScanReport))).all()
+        hops = (await session.exec(select(MessageReceivedHop))).all()
         empty_sender = [m for m in messages if m.sender is None]
         long_subjects = [m for m in messages if m.subject and len(m.subject) > 200]
         released = [m for m in messages if m.released_at is not None]
@@ -41,6 +48,18 @@ def test_seed_demo_data_covers_the_awkward_cases(
             "domains": {d.name for d in domains},
             "users": {u.email for u in users},
             "reports": len(reports),
+            "hops": len(hops),
+            "public_hops": sum(1 for h in hops if h.is_public),
+            "internal_hops": sum(1 for h in hops if h.ip and not h.is_public),
+            "ipv6_hops": sum(1 for h in hops if h.ip and ":" in h.ip),
+            "malformed_hops": sum(
+                1
+                for h in hops
+                if h.ip is None
+                and h.from_host is None
+                and h.by_host is None
+                and h.timestamp is None
+            ),
             "empty_sender": len(empty_sender),
             "long_subjects": len(long_subjects),
             "released": len(released),
@@ -77,3 +96,9 @@ def test_seed_demo_data_covers_the_awkward_cases(
     assert result["block_marked"] >= 1
     # the bulk carries symbols for the reports views
     assert result["reports"] > 10
+    # the seeded Received chains cover the relay-path awkward corpus
+    assert result["hops"] >= 15
+    assert result["public_hops"] >= 10
+    assert result["internal_hops"] >= 2
+    assert result["ipv6_hops"] >= 2
+    assert result["malformed_hops"] >= 1

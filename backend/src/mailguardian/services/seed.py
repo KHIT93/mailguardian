@@ -156,6 +156,65 @@ def _demo_raw(subject: str, sender: str | None, body: str) -> bytes:
     )
 
 
+def demo_received_headers(variant: int) -> list[tuple[str, str]]:
+    """Received chains in the seeder's awkward-corpus style (#260).
+
+    Returned newest-first, as they sit in a captured message: IPv6 and
+    ``IPv6:``-prefixed literals, IPs hidden in comments or parenthesized
+    forward chains, missing rDNS, malformed entries, HELO names that lie,
+    internal hops and a few real public addresses for GeoIP demoing.
+    """
+    cases = [
+        # Standard IPv4 origin behind an internal relay.
+        [
+            "from relay.upstream.example (relay.upstream.example [81.2.69.160]) "
+            "by mx.demo.example (Postfix) with ESMTPS id DEMO0; "
+            "Sat, 26 Dec 2026 10:02:00 +0000 (UTC)",
+            "from workstation.corp.example (workstation.corp.example [192.168.1.20]) "
+            "by relay.upstream.example (Postfix) with ESMTPS; "
+            "Sat, 26 Dec 2026 10:01:00 +0000 (UTC)",
+        ],
+        # IPv6 literal with the IPv6: prefix and a missing rDNS hop.
+        [
+            "from edge.sender.example ([IPv6:2001:4860:4860::8888]) "
+            "by mx.demo.example (Postfix) with ESMTPS id DEMO1; "
+            "Sat, 26 Dec 2026 10:03:00 +0000 (UTC)",
+            "from [IPv6:2001:4860:4860::8888] by edge.sender.example "
+            "with ESMTP id ABCD; Sat, 26 Dec 2026 10:02:00 +0000 (UTC)",
+        ],
+        # qmail-style comments and a parenthesized forward chain.
+        [
+            "from unknown (HELO mail.sender.example) "
+            "(unknown [89.160.20.112]) (forwarded via [10.0.0.7]) "
+            "by mx.demo.example with ESMTP; Sat, 26 Dec 2026 10:04:00 +0000 (UTC)",
+        ],
+        # Missing rDNS with a bare address literal.
+        [
+            "from [216.160.83.56] by mx.demo.example (Postfix) "
+            "with ESMTP id DEMO3; Sun, 27 Dec 2026 08:05:00 +0000 (UTC)",
+        ],
+        # HELO name that lies: the claimed host differs from the rDNS slot.
+        [
+            "from trusted-bank.example (unknown [175.16.199.177]) "
+            "by mx.demo.example (Postfix) with ESMTPS id DEMO4; "
+            "Sat, 26 Dec 2026 10:05:00 +0000 (UTC)",
+        ],
+        # A malformed hop beneath a valid one.
+        [
+            "from mail.forwarder.example (mail.forwarder.example [2.125.160.216]) "
+            "by mx.demo.example with ESMTP id DEMO5; "
+            "Sat, 26 Dec 2026 10:06:00 +0000 (UTC)",
+            "this line is not a valid Received header at all",
+        ],
+        # Internal-only hop with an unparseable date.
+        [
+            "from intranet.example (intranet.example [10.20.30.40]) "
+            "by mx.demo.example (Postfix) with ESMTP; not a parseable date",
+        ],
+    ]
+    return [("Received", value) for value in cases[variant % len(cases)]]
+
+
 async def seed_demo_data(
     session: AsyncSession,
     settings: Settings,
@@ -296,6 +355,7 @@ async def seed_demo_data(
             client_ip=f"203.0.113.{index + 1}",
             client_hostname=f"host{index}.demo.example",
             headers=[
+                *demo_received_headers(index),
                 *([("From", sender)] if sender else []),
                 ("Subject", subject),
                 ("X-Mailer", "MailGuardian demo seeder"),
@@ -414,7 +474,11 @@ async def seed_demo_data(
             recipients=["alice@demo.example"],
             client_ip="203.0.113.100",
             client_hostname="mail100.demo.example",
-            headers=[("From", sender), ("Subject", subject)],
+            headers=[
+                *demo_received_headers(len(consultable)),
+                ("From", sender),
+                ("Subject", subject),
+            ],
             raw=raw,
             result=result,
             queue_id=f"SGN{stored + len(consultable) + 1:06X}",

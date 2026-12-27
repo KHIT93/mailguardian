@@ -64,9 +64,27 @@ export interface MessageTransportRead {
   detail: string | null
 }
 
+export interface MessageReceivedHopRead {
+  position: number
+  /** Claimed HELO/rDNS host name — unverified. */
+  from_host: string | null
+  rdns: string | null
+  ip: string | null
+  /** Globally routable hop; false marks internal/private hops. */
+  is_public: boolean
+  by_host: string | null
+  timestamp: string | null
+  /** Resolved from local GeoIP for public hops; null while GeoIP is off. */
+  country?: string | null
+  /** First public hop in origin-first order — a spoofable heuristic. */
+  is_originating?: boolean
+}
+
 export interface MessageDetail {
   message: MessageRead
   headers: MessageHeaderRead[]
+  relay_path: MessageReceivedHopRead[]
+  originating_ip?: string | null
   scan_reports: MessageScanReportRead[]
   rbl_reports: MessageRblRead[]
   signals: MessageSignalRead[]

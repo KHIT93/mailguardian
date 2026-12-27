@@ -41,6 +41,7 @@ from mailguardian.schemas.message import (
     MessagePreview,
     MessageRblRead,
     MessageRead,
+    MessageReceivedHopRead,
     MessageScanReportRead,
     MessageTransportRead,
 )
@@ -89,6 +90,7 @@ __all__ = [
     "MessagePreview",
     "MessageRblRead",
     "MessageRead",
+    "MessageReceivedHopRead",
     "MessageScanReportRead",
     "MessageTransportRead",
     "MetricRead",

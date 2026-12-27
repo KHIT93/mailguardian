@@ -1,1 +1,1 @@
-"""Log parsers for Postfix and Rspamd ingestion."""
+"""Parsers for Postfix/Rspamd log lines and Received header chains."""

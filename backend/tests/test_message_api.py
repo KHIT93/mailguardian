@@ -197,6 +197,8 @@ def test_detail_includes_children(
     assert message["verdict"] == "quarantine"
     assert message["postfix_queue_id"] == "3F2A1B9C4D5E"
     assert [h["name"] for h in detail["headers"]] == ["From", "Subject"]
+    assert detail["relay_path"] == []
+    assert detail["originating_ip"] is None
     symbols = {r["symbol"]: r for r in detail["scan_reports"]}
     assert symbols["BAYES_SPAM"]["score"] == 4.0
     # ordered by score descending
