@@ -1005,6 +1005,42 @@ export type NodeRead = {
 };
 
 /**
+ * NotificationTestRequest
+ *
+ * Send one test notification through the configured transport.
+ */
+export type NotificationTestRequest = {
+    /**
+     * Recipient
+     */
+    recipient: string;
+    /**
+     * Subject
+     */
+    subject?: string | null;
+    /**
+     * Text
+     */
+    text?: string | null;
+};
+
+/**
+ * NotificationTestResult
+ *
+ * What the test send used, and where it went.
+ */
+export type NotificationTestResult = {
+    /**
+     * Transport
+     */
+    transport: string;
+    /**
+     * Recipient
+     */
+    recipient: string;
+};
+
+/**
  * PasskeyFinishRequest
  *
  * A WebAuthn ceremony result from the browser.
@@ -1584,6 +1620,26 @@ export type TransportPage = {
      * Offset
      */
     offset: number;
+};
+
+/**
+ * TransportRead
+ *
+ * One outbound transport and whether it can be selected right now.
+ */
+export type TransportRead = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 /**
@@ -3169,6 +3225,49 @@ export type GetNodeApiV1NodesNodeUuidGetResponses = {
 };
 
 export type GetNodeApiV1NodesNodeUuidGetResponse = GetNodeApiV1NodesNodeUuidGetResponses[keyof GetNodeApiV1NodesNodeUuidGetResponses];
+
+export type ListTransportsApiV1NotificationsTransportsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/transports';
+};
+
+export type ListTransportsApiV1NotificationsTransportsGetResponses = {
+    /**
+     * Response List Transports Api V1 Notifications Transports Get
+     *
+     * Successful Response
+     */
+    200: Array<TransportRead>;
+};
+
+export type ListTransportsApiV1NotificationsTransportsGetResponse = ListTransportsApiV1NotificationsTransportsGetResponses[keyof ListTransportsApiV1NotificationsTransportsGetResponses];
+
+export type SendTestNotificationApiV1NotificationsTestPostData = {
+    body: NotificationTestRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/test';
+};
+
+export type SendTestNotificationApiV1NotificationsTestPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SendTestNotificationApiV1NotificationsTestPostError = SendTestNotificationApiV1NotificationsTestPostErrors[keyof SendTestNotificationApiV1NotificationsTestPostErrors];
+
+export type SendTestNotificationApiV1NotificationsTestPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationTestResult;
+};
+
+export type SendTestNotificationApiV1NotificationsTestPostResponse = SendTestNotificationApiV1NotificationsTestPostResponses[keyof SendTestNotificationApiV1NotificationsTestPostResponses];
 
 export type ListTasksApiV1SchedulerGetData = {
     body?: never;
