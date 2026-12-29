@@ -58,14 +58,16 @@ def test_catalogue_lists_every_class_with_its_policy(
         assert by_key[key]["policy"] == "always-on"
         assert by_key[key]["enabled"] is True
         assert by_key[key]["setting"] is None
+    # The account-change notice is live (#265); the rest are planned.
+    assert by_key["security.account_change"]["status"] == "active"
     # The digest: the one opt-in class.
     assert by_key["quarantine.digest"]["policy"] == "toggleable"
     assert by_key["quarantine.digest"]["setting"] == "MG_NOTIFY_DIGEST_ENABLED"
     assert by_key["quarantine.digest"]["default_enabled"] is False
-    # Only the test message has a producer today; the rest are planned.
+    # Only classes with a producer report active.
     assert by_key["test.message"]["status"] == "active"
     assert by_key["test.message"]["policy"] == "manual"
-    for key in CATALOGUE_KEYS - {"test.message"}:
+    for key in CATALOGUE_KEYS - {"test.message", "security.account_change"}:
         assert by_key[key]["status"] == "planned"
 
 

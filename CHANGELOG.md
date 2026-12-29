@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Security-event context and the first live notification (#265): every
+  account-security action — password change, TOTP enable/disable,
+  passkey add/remove, recovery-code regeneration, and the
+  administrator's password set, TOTP reset and passkey reset — records
+  the request's IP and user-agent in the audit log (the `ip` column
+  plus `detail.user_agent`) and queues the always-on
+  `security.account_change` notice through the outbox (#264), rendered
+  by the #263 template with both. The browser label is derived
+  locally in `services/security_notices.py` — a small ordered-pattern
+  parser covering the mainstream families (Edge, Opera, Samsung
+  Internet, Firefox, Chrome, Safari across Windows, macOS, Linux,
+  Android, iOS, ChromeOS) with no cloud lookups — and unrecognized
+  user-agents pass through verbatim so API clients stay visible in
+  security notices. Distinct changes never collapse into one mail;
+  nothing in the request path touches a transport, so a broken mail
+  setup can never fail a password change.
 - The notification outbox and delivery log (#264): a
   `notification_attempts` model — one row per notification per
   recipient, holding the rendered content and the template version

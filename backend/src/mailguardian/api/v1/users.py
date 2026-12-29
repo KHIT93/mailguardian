@@ -2,7 +2,7 @@
 
 import uuid as uuidlib
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlmodel import select
 
 from mailguardian.api.deps import AdminUserDep, SessionDep
@@ -17,6 +17,8 @@ from mailguardian.models import (
 from mailguardian.schemas.auth import UserDomainRead
 from mailguardian.schemas.user import UserCreate, UserRead, UserUpdate
 from mailguardian.security import hash_password
+from mailguardian.services import security_notices
+from mailguardian.services.security_notices import notify_account_change
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -104,7 +106,11 @@ async def get_user(user_uuid: uuidlib.UUID, _admin: AdminUserDep, session: Sessi
 
 @router.patch("/{user_uuid}")
 async def update_user(
-    user_uuid: uuidlib.UUID, payload: UserUpdate, admin: AdminUserDep, session: SessionDep
+    user_uuid: uuidlib.UUID,
+    payload: UserUpdate,
+    admin: AdminUserDep,
+    session: SessionDep,
+    request: Request,
 ) -> UserRead:
     """Update a user; direct password sets, role and active changes."""
     user = await _get_user_or_404(session, user_uuid)
@@ -117,6 +123,7 @@ async def update_user(
             detail="Administrators cannot demote or deactivate themselves",
         )
 
+    context = security_notices.security_context(request)
     changed = False
     if payload.password is not None:
         user.password_hash = hash_password(payload.password)
@@ -127,6 +134,16 @@ async def update_user(
             actor_id=admin.id,
             target_type="user",
             target_id=user.uuid,
+            ip=context.ip,
+            detail={"user_agent": context.user_agent},
+        )
+        # The affected user hears about it, always (#265): an
+        # administrator-set password is a security event for them.
+        await notify_account_change(
+            session,
+            user=user,
+            context=context,
+            summary="An administrator set a new password for your account",
         )
     if payload.name is not None:
         user.name = payload.name
@@ -175,7 +192,9 @@ async def deactivate_user(
 
 
 @router.delete("/{user_uuid}/totp", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_totp(user_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep) -> None:
+async def reset_totp(
+    user_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep, request: Request
+) -> None:
     """Reset a user's TOTP enrollment and recovery codes."""
     user = await _get_user_or_404(session, user_uuid)
     user.totp_secret = None
@@ -185,18 +204,29 @@ async def reset_totp(user_uuid: uuidlib.UUID, admin: AdminUserDep, session: Sess
         await session.exec(select(RecoveryCode).where(RecoveryCode.user_id == user.id))
     ).all():
         await session.delete(code)
+    context = security_notices.security_context(request)
     await log_action(
         session,
         action="user.totp_reset",
         actor_id=admin.id,
         target_type="user",
         target_id=user.uuid,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent},
+    )
+    await notify_account_change(
+        session,
+        user=user,
+        context=context,
+        summary="An administrator reset your TOTP authenticator",
     )
     await session.commit()
 
 
 @router.delete("/{user_uuid}/passkeys", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_passkeys(user_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep) -> None:
+async def reset_passkeys(
+    user_uuid: uuidlib.UUID, admin: AdminUserDep, session: SessionDep, request: Request
+) -> None:
     """Remove all of a user's passkeys."""
     user = await _get_user_or_404(session, user_uuid)
     for credential in (
@@ -205,11 +235,20 @@ async def reset_passkeys(user_uuid: uuidlib.UUID, admin: AdminUserDep, session: 
         )
     ).all():
         await session.delete(credential)
+    context = security_notices.security_context(request)
     await log_action(
         session,
         action="user.passkeys_reset",
         actor_id=admin.id,
         target_type="user",
         target_id=user.uuid,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent},
+    )
+    await notify_account_change(
+        session,
+        user=user,
+        context=context,
+        summary="An administrator removed all passkeys from your account",
     )
     await session.commit()

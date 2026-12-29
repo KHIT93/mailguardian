@@ -61,6 +61,8 @@ from mailguardian.security import (
     new_session_token,
     verify_password,
 )
+from mailguardian.services import security_notices
+from mailguardian.services.security_notices import notify_account_change
 from mailguardian.utils import utcnow
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -68,8 +70,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 CHALLENGE_TTL = timedelta(minutes=5)
 
 
-def _client_ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
+_client_ip = security_notices.client_ip
 
 
 async def _issue_session(
@@ -276,10 +277,11 @@ async def me(user: CurrentUserDep, session: SessionDep) -> MeResponse:
 
 @router.patch("/me")
 async def update_profile(
-    payload: UpdateProfileRequest, user: CurrentUserDep, session: SessionDep
+    payload: UpdateProfileRequest, user: CurrentUserDep, session: SessionDep, request: Request
 ) -> MeResponse:
     """Self-service profile and password updates."""
-    if payload.new_password is not None:
+    password_changed = payload.new_password is not None
+    if password_changed:
         if not payload.current_password or not user.password_hash:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -294,7 +296,18 @@ async def update_profile(
     if payload.name is not None:
         user.name = payload.name
     session.add(user)
-    await log_action(session, action="user.self_update", actor_id=user.id)
+    context = security_notices.security_context(request)
+    await log_action(
+        session,
+        action="user.self_update",
+        actor_id=user.id,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent, "password_changed": password_changed},
+    )
+    if password_changed:
+        await notify_account_change(
+            session, user=user, context=context, summary="Your password was changed"
+        )
     await session.commit()
     await session.refresh(user)
     return await me(user, session)
@@ -316,7 +329,7 @@ async def totp_register(user: CurrentUserDep, session: SessionDep) -> TotpRegist
 
 @router.post("/totp/verify")
 async def totp_verify(
-    payload: TotpVerifyRequest, user: CurrentUserDep, session: SessionDep
+    payload: TotpVerifyRequest, user: CurrentUserDep, session: SessionDep, request: Request
 ) -> RecoveryCodesResponse:
     """Confirm TOTP enrollment with a valid code; issue recovery codes once."""
     if not user.totp_secret:
@@ -332,7 +345,20 @@ async def totp_verify(
     user.totp_enabled = True
     session.add(user)
     codes = await _replace_recovery_codes(session, user)
-    await log_action(session, action="auth.totp_enabled", actor_id=user.id)
+    context = security_notices.security_context(request)
+    await log_action(
+        session,
+        action="auth.totp_enabled",
+        actor_id=user.id,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent},
+    )
+    await notify_account_change(
+        session,
+        user=user,
+        context=context,
+        summary="Your TOTP authenticator was enabled",
+    )
     await session.commit()
     return RecoveryCodesResponse(codes=codes)
 
@@ -351,7 +377,7 @@ async def _replace_recovery_codes(session: SessionDep, user: User) -> list[str]:
 
 @router.post("/totp/disable", status_code=status.HTTP_204_NO_CONTENT)
 async def totp_disable(
-    payload: TotpVerifyRequest, user: CurrentUserDep, session: SessionDep
+    payload: TotpVerifyRequest, user: CurrentUserDep, session: SessionDep, request: Request
 ) -> None:
     """Disable TOTP (requires a valid code); removes recovery codes too."""
     if not user.totp_enabled or not user.totp_secret:
@@ -371,7 +397,20 @@ async def totp_disable(
         await session.exec(select(RecoveryCode).where(RecoveryCode.user_id == user.id))
     ).all():
         await session.delete(code)
-    await log_action(session, action="auth.totp_disabled", actor_id=user.id)
+    context = security_notices.security_context(request)
+    await log_action(
+        session,
+        action="auth.totp_disabled",
+        actor_id=user.id,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent},
+    )
+    await notify_account_change(
+        session,
+        user=user,
+        context=context,
+        summary="Your TOTP authenticator was disabled",
+    )
     await session.commit()
 
 
@@ -380,6 +419,7 @@ async def regenerate_recovery_codes(
     payload: RegenerateRecoveryRequest,
     user: CurrentUserDep,
     session: SessionDep,
+    request: Request,
 ) -> RecoveryCodesResponse:
     """Regenerate recovery codes after confirming the password."""
     if not user.password_hash or not verify_password(
@@ -390,7 +430,20 @@ async def regenerate_recovery_codes(
             detail="Password is incorrect",
         )
     codes = await _replace_recovery_codes(session, user)
-    await log_action(session, action="auth.recovery_codes_regenerated", actor_id=user.id)
+    context = security_notices.security_context(request)
+    await log_action(
+        session,
+        action="auth.recovery_codes_regenerated",
+        actor_id=user.id,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent},
+    )
+    await notify_account_change(
+        session,
+        user=user,
+        context=context,
+        summary="Your recovery codes were regenerated",
+    )
     await session.commit()
     return RecoveryCodesResponse(codes=codes)
 
@@ -444,7 +497,7 @@ async def _latest_challenge(
 
 @router.post("/passkeys/register/finish", status_code=status.HTTP_201_CREATED)
 async def passkey_register_finish(
-    payload: PasskeyFinishRequest, user: CurrentUserDep, session: SessionDep
+    payload: PasskeyFinishRequest, user: CurrentUserDep, session: SessionDep, request: Request
 ) -> dict[str, Any]:
     """Verify and store a newly registered passkey."""
     settings = get_settings()
@@ -483,7 +536,20 @@ async def passkey_register_finish(
         )
     ).all():
         await session.delete(row)
-    await log_action(session, action="auth.passkey_registered", actor_id=user.id)
+    context = security_notices.security_context(request)
+    await log_action(
+        session,
+        action="auth.passkey_registered",
+        actor_id=user.id,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent},
+    )
+    await notify_account_change(
+        session,
+        user=user,
+        context=context,
+        summary="A passkey was added to your account",
+    )
     await session.commit()
     return {"ok": True}
 
@@ -508,7 +574,7 @@ async def list_passkeys(user: CurrentUserDep, session: SessionDep) -> list[Passk
 
 @router.delete("/passkeys/{credential_uuid}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_passkey(
-    credential_uuid: uuid.UUID, user: CurrentUserDep, session: SessionDep
+    credential_uuid: uuid.UUID, user: CurrentUserDep, session: SessionDep, request: Request
 ) -> None:
     """Remove one of the signed-in user's passkeys."""
     credential = (
@@ -521,12 +587,21 @@ async def delete_passkey(
             status_code=status.HTTP_404_NOT_FOUND, detail="Passkey not found"
         )
     await session.delete(credential)
+    context = security_notices.security_context(request)
     await log_action(
         session,
         action="auth.passkey_deleted",
         actor_id=user.id,
         target_type="webauthn_credential",
         target_id=credential.uuid,
+        ip=context.ip,
+        detail={"user_agent": context.user_agent},
+    )
+    await notify_account_change(
+        session,
+        user=user,
+        context=context,
+        summary="A passkey was removed from your account",
     )
     await session.commit()
 
