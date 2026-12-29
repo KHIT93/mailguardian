@@ -8,6 +8,7 @@ so restarts cost nothing and the behavior is inspectable like every
 other security-relevant action.
 """
 
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -18,7 +19,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from mailguardian.config import get_settings
 from mailguardian.models import AuditLog
+from mailguardian.services import security_notices
 from mailguardian.utils import utcnow
+
+logger = logging.getLogger(__name__)
 
 # The actions that count as one failed sign-in attempt from an IP.
 FAILED_SIGN_IN_ACTIONS = (
@@ -90,6 +94,13 @@ async def assert_sign_in_allowed(session: AsyncSession, ip: str | None) -> None:
         ip=ip,
     )
     await session.commit()
+    # The lockout is visible beyond the audit log too (#266): one
+    # always-on notice to the admin channel per attacking address per
+    # hour. A failure here must never mask the denial itself.
+    try:
+        await security_notices.notify_lockout(session, ip=ip, failures=failures)
+    except Exception:  # noqa: BLE001 — the 429 below is what matters
+        logger.warning("Lockout notice failed", exc_info=True)
     raise HTTPException(
         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         detail={

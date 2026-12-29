@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Suspicious sign-in detection (#266): every successful sign-in —
+  password or passkey — is compared against a per-user baseline
+  (`signin_baselines`: one row per user and address, with the country
+  and browser seen there) and the user's recent sign-in hours. A
+  first-seen address, a new browser on a known address, or an hour of
+  day never seen before (UTC, only once ten recent sign-ins back the
+  claim) is unusual: audited as `auth.signin_unusual` with its
+  reasons, and notified through the always-on `security.signin_alert`
+  class — the user, plus the admin channel for administrator
+  accounts, capped at one notice per recipient per hour and deduped
+  per event thread so flapping cannot flood. Lockouts notify the
+  admin channel, one notice per attacking address per hour. The
+  baseline learns on every sign-in, so known origins stay quiet; the
+  country rides the existing local GeoIP service when enabled; the
+  detection is strictly separate from the brute-force lockout, never
+  blocks a sign-in, and runs after the sign-in is committed so its
+  own failures cost nothing.
 - Security-event context and the first live notification (#265): every
   account-security action — password change, TOTP enable/disable,
   passkey add/remove, recovery-code regeneration, and the

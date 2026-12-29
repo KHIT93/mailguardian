@@ -41,6 +41,23 @@ exist, but nothing sends.
   locally, and queues the notice through the outbox. An unrecognized
   user-agent is shown verbatim: an API client's name in a
   security notice is exactly what the reader should see.
+- **Sign-in alerts are live too
+  ([#266](https://github.com/KHIT93/mailguardian/issues/266)).** Every
+  successful sign-in is compared against the user's baseline of known
+  origins (a `signin_baselines` row per user and address, with the
+  country and browser seen there) and recent hours: a first-seen
+  address, a new browser on a known address, or an hour of day absent
+  from the user's history (UTC, once ten sign-ins back one up) is
+  unusual. The baseline learns on every sign-in — flagged or not — so
+  the second sign-in from a new address is quiet and flapping cannot
+  stream alerts. Every unusual sign-in is audited
+  (`auth.signin_unusual`, with the reasons); the notice is capped at
+  one per recipient per hour, and an administrator's alerts also reach
+  the admin channel. A lockout notifies the admin channel — one
+  notice per attacking address per hour, however often it re-trips.
+  Detection is observation only: it never blocks a sign-in, and a
+  failure inside it rolls back its own writes and leaves the sign-in
+  standing. The country rides the local GeoIP service when enabled.
 - **Monitoring mail is toggleable** and defaults on (`system.alert`,
   `node.offline`) — operators who configured a transport want to know
   when mail is at risk. Each toggle is one `MG_NOTIFY_*` setting, and

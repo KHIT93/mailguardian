@@ -150,13 +150,16 @@ class AccountChangeContext:
 class SignInAlertContext:
     """A lockout or a suspicious sign-in (#266).
 
-    ``summary`` is the producer's wording ("Sign-in from a new device",
-    "Sign-in blocked after too many failed attempts").
+    ``summary`` is the producer's wording ("A sign-in from a new
+    device", "Sign-in attempts were blocked after too many failures").
+    ``account_email`` is the affected account when one is known — a
+    lockout is IP-wide, so there it is None and the summary stands
+    alone.
     """
 
-    account_email: str
     summary: str
-    when: datetime
+    when: datetime = field(default_factory=lambda: datetime.now(UTC))
+    account_email: str | None = None
     ip: str | None = None
     browser: str | None = None
     country: str | None = None
@@ -372,7 +375,8 @@ def _render_signin_alert(
         )
         if part
     )
-    blocks = [("p", f"{context.summary} for {context.account_email}.")]
+    target = f" for {context.account_email}" if context.account_email else ""
+    blocks = [("p", f"{context.summary}{target}.")]
     if where:
         blocks.append(("p", f"From {where}."))
     blocks.append(
