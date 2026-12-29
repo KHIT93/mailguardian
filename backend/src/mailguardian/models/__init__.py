@@ -25,6 +25,7 @@ from mailguardian.models.signal import (
     MetricThresholds,
     SenderTrust,
 )
+from mailguardian.models.signin import SignInBaseline
 from mailguardian.models.task import SchedulerTask
 from mailguardian.models.user import (
     RecoveryCode,
@@ -54,6 +55,7 @@ __all__ = [
     "RecoveryCode",
     "SchedulerTask",
     "SenderTrust",
+    "SignInBaseline",
     "User",
     "UserDomain",
     "UserSession",

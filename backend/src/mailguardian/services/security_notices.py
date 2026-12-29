@@ -16,14 +16,19 @@ the honest fallback is the raw string.
 
 import re
 from dataclasses import dataclass
+from datetime import timedelta
 
 from fastapi import Request
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from mailguardian.config import get_settings
+from mailguardian.config import Settings, get_settings
 from mailguardian.models import NotificationAttempt, User
 from mailguardian.services import outbox
-from mailguardian.services.notification_templates import AccountChangeContext
+from mailguardian.services.notification_templates import (
+    AccountChangeContext,
+    SignInAlertContext,
+)
 from mailguardian.utils import utcnow
 
 
@@ -128,4 +133,128 @@ async def notify_account_change(
             browser=context.browser,
         ),
         recipients=[user.email],
+    )
+
+
+async def admin_recipients(session: AsyncSession, settings: Settings) -> list[str]:
+    """Where system-level notifications go (#261's resolution rule).
+
+    The configured role mailbox wins; the default is every global
+    admin user's own address.
+    """
+    if settings.notify_admin_recipients:
+        return list(settings.notify_admin_recipients)
+    admins = (
+        await session.exec(select(User).where(User.is_admin == True))  # noqa: E712
+    ).all()
+    return [admin.email for admin in admins if admin.email]
+
+
+# The sign-in alert's cap (#261): at most one notice per recipient per
+# hour, so a determined attacker or a flapping connection cannot flood
+# a mailbox.
+SIGNIN_ALERT_CAP = timedelta(hours=1)
+
+
+async def _recently_alerted(
+    session: AsyncSession, *, recipient: str | None = None, dedupe_key: str | None = None
+) -> bool:
+    """Whether a sign-in alert already went out within the cap.
+
+    Matched by recipient (a user's mailbox) or by dedupe key (an event
+    thread, like one attacker's lockout); superseded attempts never
+    counted — they were replaced, not delivered.
+    """
+    query = (
+        select(NotificationAttempt)
+        .where(NotificationAttempt.notification_class == "security.signin_alert")
+        .where(
+            NotificationAttempt.status != "superseded"
+        )  # type: ignore[attr-defined]
+        .where(NotificationAttempt.created_at >= utcnow() - SIGNIN_ALERT_CAP)
+    )
+    if recipient is not None:
+        query = query.where(NotificationAttempt.recipient == recipient)
+    if dedupe_key is not None:
+        query = query.where(NotificationAttempt.dedupe_key == dedupe_key)
+    recent = (await session.exec(query)).first()
+    return recent is not None
+
+
+async def notify_signin_alert(
+    session: AsyncSession,
+    *,
+    user: User,
+    summary: str,
+    context: SecurityContext,
+    country: str | None = None,
+    dedupe_key: str | None = None,
+) -> list[NotificationAttempt]:
+    """Queue the always-on lockout / suspicious sign-in notice (#266).
+
+    Recipients are the affected user, plus the admin channel when the
+    account is an administrator's (#261). One per recipient per hour,
+    and one dedupe key per event thread so pending duplicates collapse
+    (#264) — flapping cannot flood.
+    """
+    settings = get_settings()
+    if await _recently_alerted(session, recipient=user.email):
+        return []
+    recipients = [user.email]
+    if user.is_admin:
+        recipients = [user.email] + [
+            email
+            for email in await admin_recipients(session, settings)
+            if email != user.email
+        ]
+    return await outbox.enqueue(
+        session,
+        settings,
+        notification_class="security.signin_alert",
+        context=SignInAlertContext(
+            summary=summary,
+            when=utcnow(),
+            account_email=user.email,
+            ip=context.ip,
+            browser=context.browser,
+            country=country,
+        ),
+        recipients=recipients,
+        dedupe_key=dedupe_key,
+    )
+
+
+async def notify_lockout(
+    session: AsyncSession, *, ip: str | None, failures: int
+) -> list[NotificationAttempt]:
+    """Queue the always-on lockout notice (#266).
+
+    A lockout is IP-wide and happens before any account is resolved,
+    so it reaches the admin channel — the people who can investigate
+    an attack in progress. The dedupe key collapses the stream a
+    hammering attacker would otherwise produce, and the hourly cap
+    bounds it regardless.
+    """
+    settings = get_settings()
+    recipients = await admin_recipients(session, settings)
+    if not recipients:
+        return []
+    # One notice per attacking address per hour, however often the
+    # lockout re-trips while it hammers away.
+    if await _recently_alerted(session, dedupe_key=f"signin:lockout:{ip}"):
+        return []
+    return await outbox.enqueue(
+        session,
+        settings,
+        notification_class="security.signin_alert",
+        context=SignInAlertContext(
+            summary=(
+                f"Sign-in attempts from {ip or 'an unknown address'} were "
+                f"blocked after {failures} failed attempts"
+            ),
+            when=utcnow(),
+            ip=ip,
+        ),
+        recipients=recipients,
+        dedupe_key=f"signin:lockout:{ip}",
     )

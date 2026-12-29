@@ -25,7 +25,7 @@ from webauthn.helpers.exceptions import (
 )
 from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 
-from mailguardian.api.deps import CurrentUserDep, SessionDep, bearer_scheme
+from mailguardian.api.deps import CurrentUserDep, GeoIPDep, SessionDep, bearer_scheme
 from mailguardian.audit import assert_sign_in_allowed, log_action
 from mailguardian.config import get_settings
 from mailguardian.models import (
@@ -61,7 +61,7 @@ from mailguardian.security import (
     new_session_token,
     verify_password,
 )
-from mailguardian.services import security_notices
+from mailguardian.services import security_notices, signin_detection
 from mailguardian.services.security_notices import notify_account_change
 from mailguardian.utils import utcnow
 
@@ -152,7 +152,9 @@ async def bootstrap(
 
 
 @router.post("/login")
-async def login(payload: LoginRequest, request: Request, session: SessionDep) -> TokenResponse:
+async def login(
+    payload: LoginRequest, request: Request, session: SessionDep, geoip: GeoIPDep
+) -> TokenResponse:
     """Sign in with email and password, completed by TOTP or a recovery code."""
     ip = _client_ip(request)
     await assert_sign_in_allowed(session, ip)
@@ -212,6 +214,14 @@ async def login(payload: LoginRequest, request: Request, session: SessionDep) ->
         session, action="auth.login", actor_id=user.id, detail={"email": user.email}, ip=ip
     )
     await session.commit()
+    # Observed, never blocking (#266): the sign-in above is already
+    # committed; detection failures roll back their own writes only.
+    await signin_detection.record_sign_in(
+        session,
+        user=user,
+        context=security_notices.security_context(request),
+        geoip=geoip,
+    )
     return TokenResponse(
         token=token, expires_at=user_session.expires_at, user=user  # type: ignore[arg-type]
     )
@@ -650,7 +660,7 @@ async def passkey_login_begin(
 
 @router.post("/passkeys/login/finish")
 async def passkey_login_finish(
-    payload: PasskeyFinishRequest, request: Request, session: SessionDep
+    payload: PasskeyFinishRequest, request: Request, session: SessionDep, geoip: GeoIPDep
 ) -> TokenResponse:
     """Complete a passkey sign-in and issue a session token."""
     settings = get_settings()
@@ -717,14 +727,22 @@ async def passkey_login_finish(
             detail="Account is disabled",
         )
     user_session, token = await _issue_session(session, user, request)
+    ip = _client_ip(request)
     await log_action(
         session,
         action="auth.passkey_login",
         actor_id=user.id,
         detail={"email": user.email},
-        ip=_client_ip(request),
+        ip=ip,
     )
     await session.commit()
+    # Observed, never blocking (#266) — same as the password path.
+    await signin_detection.record_sign_in(
+        session,
+        user=user,
+        context=security_notices.security_context(request),
+        geoip=geoip,
+    )
     return TokenResponse(
         token=token, expires_at=user_session.expires_at, user=user  # type: ignore[arg-type]
     )

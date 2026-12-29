@@ -109,10 +109,14 @@ def test_defaults_keep_a_fresh_install_silent() -> None:
 
 def test_what_is_implemented_today() -> None:
     for notification_class in CATALOGUE:
-        if notification_class.key in ("test.message", "security.account_change"):
+        if notification_class.key in (
+            "test.message",
+            "security.account_change",
+            "security.signin_alert",
+        ):
             assert notification_class.implemented is True
         else:
-            # The senders land with #240, #266–#269; until then a
+            # The senders land with #240, #267–#269; until then a
             # toggle exists but nothing sends.
             assert notification_class.implemented is False
     # The manual class stays manual.

@@ -75,7 +75,9 @@ CATALOGUE: tuple[NotificationClass, ...] = (
         ),
         recipient="The user; global admins too for admin accounts",
         policy="always-on",
-        # Lands with #266 (suspicious sign-in detection).
+        # Live (#266): sign-in detection against a per-user baseline,
+        # plus lockout notices to the admin channel.
+        implemented=True,
     ),
     NotificationClass(
         key="system.alert",
