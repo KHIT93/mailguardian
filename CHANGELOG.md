@@ -26,7 +26,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   to stderr — never polluting `--json` output — and stays at warnings
   unless `--verbose`. Bare metal keeps journald via stdout; there is
   deliberately no file handler.
-
+- Outbound notification delivery (#262): one transport layer for every
+  mail MailGuardian sends itself, selected by `MG_NOTIFY_TRANSPORT`.
+  `local` (the default) hands the message to the Postfix stack the
+  appliance already runs; `smtp` covers any relay or provider endpoint
+  through the standard library (host, port, STARTTLS/SSL, credentials);
+  `sendgrid` uses the optional `sendgrid` extra and is offered only
+  when the SDK is importable at runtime — a configured API key alone
+  is not enough, and selecting the transport without the package fails
+  with an installation hint instead of a crash; `webhook` posts the
+  notification as signed JSON (HMAC-SHA256 in
+  `X-MailGuardian-Signature`), a mail-independent channel for critical
+  alerts. Every transport shares one sender identity
+  (`MG_NOTIFY_FROM`, optional `MG_NOTIFY_REPLY_TO`), marks messages
+  `Auto-Submitted: auto-generated` and `X-Auto-Response-Suppress: all`
+  so vacation replies stay quiet, and raises operator-actionable
+  errors that never block the milter or an API request. The operator
+  surface is `GET /api/v1/notifications/transports`,
+  `POST /api/v1/notifications/test` (audited, with the transport's own
+  failure reason) and `mgctl notify transports|test`. Docs live in
+  `docs/notifications.md`; nothing sends until a notification class
+  also has a transport and a recipient configured (#261).
 - Relay path and hop-aware GeoIP (#260): every `Received` header is
   parsed at ingestion (RFC 5321 §4.4 — IPv6 and `IPv6:` literals, IPs
   hidden in comments or parenthesized forward chains, missing rDNS,

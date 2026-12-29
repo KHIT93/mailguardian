@@ -70,9 +70,15 @@ for confirmation; pass `--yes` / `-y` to skip it.
 | `transport list` | Full processing log |
 | `symbols list\|thresholds` | Rspamd symbols and metric thresholds |
 | `learn stats` | Bayes feedback statistics |
+| `notify transports\|test` | Outbound notification transports and the test send |
 
 Domains can be given by name or UUID; users by email or UUID; tasks by
 name or UUID. `mgctl <group> --help` lists every option.
+
+`mgctl notify transports` lists the outbound delivery paths and whether
+each can be selected right now; `mgctl notify test you@example.org`
+sends one test notification through the configured transport. See
+[notifications.md](notifications.md) for the transport options.
 
 ## Server-side lifecycle commands
 

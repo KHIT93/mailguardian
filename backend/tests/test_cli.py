@@ -23,6 +23,7 @@ import mailguardian.cli.client as cli_client
 from mailguardian.api.deps import get_rspamd_controller_client
 from mailguardian.cli import app as cli_app
 from mailguardian.config import get_settings
+from mailguardian.services import outbound
 from mailguardian.services.rspamd import (
     RspamdActionThreshold,
     RspamdStat,
@@ -726,6 +727,52 @@ def test_report_commands_and_status(
     assert "Load average" in human_status.output
 
 
+def test_notify_transports_and_test_send(
+    client: TestClient,
+    run_cli: CliRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_profile(tmp_path / "cli.toml", bootstrap(client)["token"])
+
+    transports = invoke_json(run_cli, "notify", "transports")
+    by_name = {item["name"]: item for item in transports}
+    assert set(by_name) == {"local", "smtp", "sendgrid", "webhook"}
+    assert by_name["local"]["available"] is True
+    assert by_name["smtp"]["available"] is False
+
+    human = run_cli.invoke(cli_app, ["notify", "transports"])
+    assert human.exit_code == 0, human.output
+    assert "Outbound transports" in human.output
+    assert "MG_NOTIFY_SMTP_HOST" in human.output
+
+    async def fake_send(*_args: Any) -> str:
+        return "local"
+
+    monkeypatch.setattr(outbound, "send_notification", fake_send)
+    sent = invoke_json(run_cli, "notify", "test", "alice@example.org")
+    assert sent == {"transport": "local", "recipient": "alice@example.org"}
+
+
+def test_notify_test_reports_transport_failures(
+    client: TestClient,
+    run_cli: CliRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mailguardian.services.outbound import OutboundError
+
+    write_profile(tmp_path / "cli.toml", bootstrap(client)["token"])
+
+    async def failing_send(*_args: Any) -> str:
+        raise OutboundError("sendmail exited with 1: relaying denied")
+
+    monkeypatch.setattr(outbound, "send_notification", failing_send)
+    result = run_cli.invoke(cli_app, ["notify", "test", "alice@example.org"])
+    assert result.exit_code == 1
+    assert "relaying denied" in result.output
+
+
 @pytest.mark.parametrize(
     "command",
     ["create-admin", "db-upgrade", "upgrade", "policy-sync", "geoip-update", "seed-demo"],
@@ -753,6 +800,7 @@ def test_root_help_lists_command_groups() -> None:
         "transport",
         "symbols",
         "learn",
+        "notify",
         "tokens",
         "login",
         "status",

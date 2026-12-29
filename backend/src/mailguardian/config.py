@@ -134,6 +134,34 @@ class Settings(BaseSettings):
     # Sender trust rows quiet longer than this are pruned (0 keeps all).
     signals_trust_retention_days: int = 365
 
+    # Outbound notifications (#262): one transport layer for every mail
+    # MailGuardian sends itself. The default is the local Postfix handoff
+    # (the stack this appliance already runs); plain smtplib covers any
+    # SMTP relay or provider endpoint; SendGrid is offered only when its
+    # Python SDK is importable; the webhook is a mail-independent channel
+    # for critical alerts. Nothing sends until a notification class also
+    # has a transport and a recipient configured (#261).
+    notify_transport: Literal["local", "smtp", "sendgrid", "webhook"] = "local"
+    # The From address for every notification; may carry a display name
+    # ("MailGuardian <mail@example.org>"). Empty means "not configured".
+    notify_from: str = ""
+    notify_reply_to: str | None = None
+    # Shared timeout (seconds) for SMTP and webhook deliveries.
+    notify_timeout_seconds: float = 10.0
+    # Plain SMTP transport.
+    notify_smtp_host: str | None = None
+    notify_smtp_port: int = 587
+    notify_smtp_security: Literal["none", "starttls", "ssl"] = "starttls"
+    notify_smtp_username: str | None = None
+    notify_smtp_password: str | None = None
+    # SendGrid API transport: the key alone is not enough — the optional
+    # `sendgrid` extra must be installed before the transport is offered.
+    notify_sendgrid_api_key: str | None = None
+    # Webhook transport: a signed JSON POST, independent of the local
+    # mail stack. The secret is optional but recommended.
+    notify_webhook_url: str | None = None
+    notify_webhook_secret: str | None = None
+
     # Scheduler
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30

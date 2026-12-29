@@ -18,6 +18,7 @@ from mailguardian.cli import (
     ingestion_commands,
     lifecycle,
     message_commands,
+    notify_commands,
     output,
     policy_commands,
     queue_commands,
@@ -63,6 +64,7 @@ app.add_typer(report_commands.audit_app, name="audit")
 app.add_typer(report_commands.transport_app, name="transport")
 app.add_typer(report_commands.symbols_app, name="symbols")
 app.add_typer(report_commands.learn_app, name="learn")
+app.add_typer(notify_commands.notify_app, name="notify")
 
 
 def main() -> None:

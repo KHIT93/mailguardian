@@ -81,6 +81,16 @@ and extend the nginx vhost in `/etc/nginx/sites-available/mailguardian`
 (`certbot --nginx` does both), then set `MG_RP_ORIGIN` (passkey origin)
 in `/etc/mailguardian/backend.env` and restart `mailguardian-api`.
 
+## Notifications
+
+MailGuardian's own operational mail (quarantine digests, system alerts,
+security notices) is silent until you configure a delivery transport
+and a sender identity in `/etc/mailguardian/backend.env` — the default
+hands it to the Postfix stack this appliance already runs. See
+[notifications.md](notifications.md) for the transport options
+(`local`, `smtp`, `sendgrid`, `webhook`) and the
+`mgctl notify test` command that proves the chosen one works.
+
 ## Architecture of the running system
 
 ```
