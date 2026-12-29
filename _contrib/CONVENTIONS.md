@@ -123,6 +123,13 @@ a "weird" failure:
 - **The GitHub MCP creates unknown labels only on the no-parent issue
   path**, and parallel issue creations race on the same new label —
   bootstrap each new label once, sequentially, before batching.
+- **`logging.config.dictConfig` does not remove previously attached
+  handlers on Python 3.12** (`remove_existing_handlers` is 3.13+).
+  Uvicorn configures its own loggers before the app module is
+  imported, so a second `dictConfig` would stack handlers and emit
+  every uvicorn line twice. `mailguardian/logging.py` clears the
+  taken-over loggers before applying its config — keep that clear if
+  you ever extend it.
 
 ## Local development environment (this machine)
 

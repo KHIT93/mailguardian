@@ -23,6 +23,7 @@ from typing import Any
 import purepythonmilter as ppm
 
 from mailguardian.config import Settings
+from mailguardian.logging import configure_logging
 from mailguardian.runtime import CoreContainer
 from mailguardian.services import (
     ingestion,
@@ -294,7 +295,7 @@ def build_milter(
 
 def main() -> None:
     """Milter entry point: serve the configured socket."""
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     settings = CoreContainer.settings.resolve_sync()
     app = build_milter(
         settings=settings,

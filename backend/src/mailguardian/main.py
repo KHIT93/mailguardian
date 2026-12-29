@@ -13,6 +13,7 @@ from that_depends.providers import DIContextMiddleware
 from mailguardian import __version__
 from mailguardian.api.v1 import api_router
 from mailguardian.config import get_settings
+from mailguardian.logging import configure_logging
 from mailguardian.runtime import CoreContainer, session_factory_engine
 from mailguardian.scheduler import ensure_builtin_tasks, start_runner
 
@@ -60,5 +61,11 @@ def create_app() -> FastAPI:
     app.include_router(api_router, prefix=settings.api_v1_prefix)
     return app
 
+
+# Unified logging before the app is built: uvicorn configures its own
+# loggers at server startup and then imports this module, so this runs
+# last and takes over — uvicorn's startup banner and access logs flow
+# through the same handler and format as every application line.
+configure_logging()
 
 app = create_app()

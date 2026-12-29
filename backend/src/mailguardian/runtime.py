@@ -22,9 +22,13 @@ from mailguardian.services.rspamd import RspamdClient, make_rspamd_client
 
 def build_session_factory(settings: Settings) -> async_sessionmaker[AsyncSession]:
     """The async engine and session factory, built from settings."""
+    # SQL logging is driven by the unified logging setup: the
+    # sqlalchemy.engine logger is chatty only under MG_DB_DEBUG
+    # (see mailguardian/logging.py). echo=True would force the logger
+    # to INFO and bypass that knob.
     engine = create_async_engine(
         settings.sqlalchemy_url,
-        echo=settings.debug,
+        echo=False,
         pool_pre_ping=True,
     )
     return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

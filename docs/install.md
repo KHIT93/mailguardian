@@ -113,6 +113,34 @@ Internet ──▶ Postfix (bare metal)
 - **Scheduler jobs** tail the Postfix and Rspamd logs into the Transport
   Log; offsets live in the task payload, so restarts are safe.
 
+## Logging
+
+Every MailGuardian process — the API, the milter and `mgctl` — logs
+through one scheme to stdout, so there is a single stream per service:
+
+- **Console format** (default, `MG_LOG_FORMAT=console`): uvicorn's own
+  formatter, with the logger name added, so application lines look
+  exactly like uvicorn's startup and access output:
+  `INFO:     mailguardian.services.policy: Policy maps synced: ...`.
+- **JSON format** (`MG_LOG_FORMAT=json`): one object per line with
+  `time` (ISO 8601, UTC), `level`, `logger` and `message` — plus `exc`
+  for tracebacks and structured `client_addr` / `method` / `path` /
+  `status_code` for HTTP access lines. This is the ingestion format
+  the container images set.
+- `MG_LOG_LEVEL` gates the root logger (stdlib level names); HTTP
+  access lines can be disabled entirely with uvicorn's
+  `--no-access-log`.
+- **SQL output has its own switch**: `MG_DB_DEBUG=true` makes
+  SQLAlchemy chatty (every statement and pool event via the
+  `sqlalchemy.engine` / `sqlalchemy.pool` loggers); without it they
+  stay at WARNING — even when `MG_DEBUG` is on.
+- On bare metal, the systemd units send stdout to the journal
+  (`journalctl -u mailguardian-api`); in containers the stdout stream
+  is the log — no file logging, no log rotation to configure.
+- `mgctl` writes log records to stderr (never polluting `--json`
+  stdout output) and shows warnings only; `--verbose` raises it to
+  INFO.
+
 ## Manual setup (unsupported summary)
 
 If you cannot run the installer: install the same packages, then

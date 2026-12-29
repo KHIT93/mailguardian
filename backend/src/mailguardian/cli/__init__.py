@@ -8,6 +8,8 @@ the database and services. Daily operations are grouped subcommands
 API as a signed-in user; see ``mgctl login``.
 """
 
+import sys
+
 import typer
 
 from mailguardian.cli import (
@@ -21,6 +23,7 @@ from mailguardian.cli import (
     queue_commands,
     report_commands,
 )
+from mailguardian.logging import configure_logging
 
 app = typer.Typer(help="MailGuardian management CLI", no_args_is_help=True)
 
@@ -30,8 +33,16 @@ def _configure_output(
     json_output: bool = typer.Option(
         False, "--json", help="Print raw JSON (scripting-friendly)"
     ),
+    verbose: bool = typer.Option(
+        False, "--verbose", help="Show INFO-level log output on stderr"
+    ),
 ) -> None:
     output.configure(json_output)
+    # Log records go to stderr so they never pollute --json stdout
+    # output; only warnings surface unless --verbose asks for more.
+    configure_logging(
+        stream=sys.stderr, level="INFO" if verbose else "WARNING"
+    )
 
 
 lifecycle.register(app)

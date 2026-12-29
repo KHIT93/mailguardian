@@ -91,3 +91,35 @@ def test_ipv6_server_with_port_is_left_alone(monkeypatch: pytest.MonkeyPatch) ->
 
     url = Settings(_env_file=None).sqlalchemy_url
     assert "@[2001:db8::1]:6543/" in url
+
+
+def test_logging_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("MG_LOG_FORMAT", "MG_LOG_LEVEL", "MG_DB_DEBUG"):
+        monkeypatch.delenv(var, raising=False)
+
+    settings = Settings(_env_file=None)
+    assert settings.log_format == "console"
+    assert settings.log_level == "INFO"
+    assert settings.db_debug is False
+
+
+def test_logging_format_is_validated(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("MG_LOG_FORMAT", "MG_LOG_LEVEL", "MG_DB_DEBUG"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("MG_LOG_FORMAT", "xml")
+
+    with pytest.raises(ValueError):
+        Settings(_env_file=None)
+
+
+def test_logging_level_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("MG_LOG_FORMAT", "MG_LOG_LEVEL", "MG_DB_DEBUG"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("MG_LOG_FORMAT", "json")
+    monkeypatch.setenv("MG_LOG_LEVEL", "debug")
+    monkeypatch.setenv("MG_DB_DEBUG", "true")
+
+    settings = Settings(_env_file=None)
+    assert settings.log_format == "json"
+    assert settings.log_level == "debug"
+    assert settings.db_debug is True

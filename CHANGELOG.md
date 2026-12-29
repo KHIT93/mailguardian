@@ -8,6 +8,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Unified logging for every entry point: the API, the milter and
+  `mgctl` all funnel through `mailguardian/logging.py`, leaving exactly
+  one handler on the root logger — the `uvicorn` loggers are taken over
+  and propagate into it, so uvicorn's startup banner, access lines and
+  application records share one format. `MG_LOG_FORMAT=console`
+  (default) uses uvicorn's own formatter with the logger name added;
+  `MG_LOG_FORMAT=json` emits one object per line (`time`, `level`,
+  `logger`, `message`, `exc` for tracebacks) with HTTP access records
+  lifted into structured `client_addr`/`method`/`path`/`status_code`
+  fields — the ingestion format for the container images. `MG_LOG_LEVEL`
+  gates the root logger, SQL output has its own `MG_DB_DEBUG` switch
+  (chatty engine/pool at DEBUG, WARNING otherwise — the engine's `echo`
+  is retired so the logger levels are the single knob), and noisy
+  transport libraries (`httpx`, `httpcore`, `redis`) are quieted
+  to WARNING. `mgctl` logs
+  to stderr — never polluting `--json` output — and stays at warnings
+  unless `--verbose`. Bare metal keeps journald via stdout; there is
+  deliberately no file handler.
+
 - Relay path and hop-aware GeoIP (#260): every `Received` header is
   parsed at ingestion (RFC 5321 §4.4 — IPv6 and `IPv6:` literals, IPs
   hidden in comments or parenthesized forward chains, missing rDNS,

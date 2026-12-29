@@ -1,6 +1,7 @@
 """Application settings loaded from environment variables / a ``.env`` file."""
 
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import quote_plus
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,17 @@ class Settings(BaseSettings):
     app_name: str = "MailGuardian"
     environment: str = "development"
     debug: bool = True
+
+    # Unified logging (mailguardian/logging.py): one scheme for the API,
+    # the milter and ``mgctl``. ``console`` mirrors uvicorn's own stdout
+    # output; ``json`` emits one object per line for container ingestion
+    # (the compose stack sets it in the image). ``log_level`` follows the
+    # stdlib level names and gates the root logger.
+    log_format: Literal["console", "json"] = "console"
+    log_level: str = "INFO"
+    # Make SQLAlchemy chatty (engine + pool at DEBUG) — independent of
+    # ``debug``: without this the SQLAlchemy loggers stay at WARNING.
+    db_debug: bool = False
 
     # PostgreSQL connection components, assembled into the SQLAlchemy URL.
     # Keeping them separate leaves room for other authentication means

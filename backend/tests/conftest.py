@@ -3,6 +3,7 @@
 import asyncio
 import fnmatch
 import os
+import sys
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,8 @@ os.environ.setdefault("MG_SCHEDULER_ENABLED", "false")
 
 from mailguardian import models  # noqa: F401,E402  (registers all tables)
 from mailguardian.api.deps import get_redis_client  # noqa: E402
+from mailguardian.config import Settings  # noqa: E402
+from mailguardian.logging import configure_logging  # noqa: E402
 from mailguardian.main import create_app  # noqa: E402
 from mailguardian.runtime import CoreContainer  # noqa: E402
 
@@ -188,3 +191,16 @@ def run_db(db_url: str) -> Callable[[SessionFn], Any]:
         return asyncio.run(_main())
 
     return _run
+
+
+@pytest.fixture(autouse=True)
+def _stable_logging() -> Iterator[None]:
+    """Point logging back at real stdout after every test.
+
+    The mgctl callback, for one, attaches the root handler to the
+    CliRunner's per-invocation buffer; leaving it there would swallow
+    (or crash on) every later record. Console format, INFO level, no
+    .env — the deterministic baseline for the next test.
+    """
+    yield
+    configure_logging(settings=Settings(_env_file=None), stream=sys.stdout)
