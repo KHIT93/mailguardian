@@ -5,7 +5,6 @@
 
 import type { NotificationAttemptRead } from '~/types/api'
 import type { BadgeColor } from '~/types/ui'
-import { listNotificationLogApiV1NotificationsLogGet } from '~/lib/client/sdk.gen'
 
 useHead({ title: 'Notifications — MailGuardian' })
 
@@ -31,14 +30,12 @@ const query = computed(() => ({
 }))
 
 const { data: entries, pending, error, status, refresh } = await useAsyncData<
-  NotificationAttemptRead[] | null
->('notification-log', async () => {
-  const result = await listNotificationLogApiV1NotificationsLogGet({
-    query: query.value,
-  })
-  if (result.error) throw result.error
-  return result.data ?? null
-}, { server: false, lazy: true, watch: [query] })
+  NotificationAttemptRead[]
+>('notification-log', () => apiFetch<NotificationAttemptRead[]>('/api/v1/notifications/log', { query: query.value }), {
+  server: false,
+  lazy: true,
+  watch: [query],
+})
 
 // `server: false` leaves status 'idle' during SSR; treat that as
 // loading so server and client render the same spinner.

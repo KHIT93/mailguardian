@@ -147,7 +147,9 @@ Facts an agent needs to work and validate here:
   head with zero rows when done.
 - **`mgctl` is the operator CLI**: `mgctl create-admin --email …` (first
   or promoted admin), `mgctl db-upgrade` (migrations from app settings).
-- **Frontend checks**: `npm run build` gates; `npm run preview` +
+- **Frontend checks**: `npm run typecheck` then `npm run build` —
+  CI runs both, in that order, and `vue-tsc` catches template errors
+  the build happily ships; `npm run preview` +
   `curl localhost:3000` smoke-tests SSR pages. Kill stray preview
   servers with `pkill -f "server/index[.]mjs"` (bracket it — a plain
   pattern matches your own shell and kills it).
