@@ -89,7 +89,9 @@ CATALOGUE: tuple[NotificationClass, ...] = (
         recipient="Global admins",
         policy="toggleable",
         setting_attr="notify_system_alerts_enabled",
-        # Lands with #267 (the alert state engine).
+        # Live (#267): the alert state engine — confirmation damping,
+        # one-thread notifications, ack/snooze, impact wording.
+        implemented=True,
     ),
     NotificationClass(
         key="node.offline",

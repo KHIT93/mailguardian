@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The system alert state engine (#267): the dashboard's probes gain
+  memory. The `system.checks` scheduler job probes Postfix, Rspamd,
+  Redis and ClamAV services, queue depth and oldest-entry age, disk
+  usage and the database every `MG_NOTIFY_ALERT_INTERVAL_SECONDS`,
+  folding each result into persistent `system_alert_states` rows.
+  Checks need two consecutive failing (or passing) evaluations before
+  a state change counts, so a flapping service never alerts; every
+  check carries plain-language impact wording (mail stopped, deferred,
+  delayed, passing unscanned); and all system alerts share one outbox
+  thread, so one root cause tripping several checks is one mail with
+  the rest as "Also affected", a transport outage recovers with the
+  newest state, and a restart sends no duplicates. Confirmed problems
+  remind every `MG_NOTIFY_ALERT_REMINDER_HOURS` and can be
+  acknowledged (`mgctl notify ack`, quiet until recovery) or snoozed
+  (`mgctl notify snooze --minutes`) — admin API endpoints and mgctl
+  commands, both audited. The critical database check bypasses the
+  outbox when `MG_NOTIFY_CRITICAL_TRANSPORT` is configured (webhook is
+  the intended value — reachable when the database the alert is about
+  is down), and a scheduler watchdog sends directly after two
+  consecutive unreachable ticks, with recipients from
+  `MG_NOTIFY_ADMIN_RECIPIENTS` because no database is available to
+  ask. Node-offline alerts stay with #240.
 - Suspicious sign-in detection (#266): every successful sign-in —
   password or passkey — is compared against a per-user baseline
   (`signin_baselines`: one row per user and address, with the country

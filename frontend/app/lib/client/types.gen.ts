@@ -5,6 +5,62 @@ export type ClientOptions = {
 };
 
 /**
+ * AlertSnoozeRequest
+ *
+ * Pause one check's reminders until a deadline.
+ */
+export type AlertSnoozeRequest = {
+    /**
+     * Minutes
+     */
+    minutes?: number;
+};
+
+/**
+ * AlertStateRead
+ *
+ * One system check's alert state (#267): live, quiet, or snoozed.
+ */
+export type AlertStateRead = {
+    /**
+     * Check
+     */
+    check: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Impact
+     */
+    impact: string;
+    /**
+     * State
+     */
+    state: 'ok' | 'active';
+    /**
+     * First Failed At
+     */
+    first_failed_at?: string | null;
+    /**
+     * Last Checked At
+     */
+    last_checked_at?: string | null;
+    /**
+     * Last Notified At
+     */
+    last_notified_at?: string | null;
+    /**
+     * Acknowledged
+     */
+    acknowledged?: boolean;
+    /**
+     * Snoozed Until
+     */
+    snoozed_until?: string | null;
+};
+
+/**
  * ApiTokenCreate
  *
  * Creating a named long-lived token for the signed-in user.
@@ -3440,6 +3496,114 @@ export type SendTestNotificationApiV1NotificationsTestPostResponses = {
 };
 
 export type SendTestNotificationApiV1NotificationsTestPostResponse = SendTestNotificationApiV1NotificationsTestPostResponses[keyof SendTestNotificationApiV1NotificationsTestPostResponses];
+
+export type ListAlertStatesApiV1NotificationsAlertsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/alerts';
+};
+
+export type ListAlertStatesApiV1NotificationsAlertsGetResponses = {
+    /**
+     * Response List Alert States Api V1 Notifications Alerts Get
+     *
+     * Successful Response
+     */
+    200: Array<AlertStateRead>;
+};
+
+export type ListAlertStatesApiV1NotificationsAlertsGetResponse = ListAlertStatesApiV1NotificationsAlertsGetResponses[keyof ListAlertStatesApiV1NotificationsAlertsGetResponses];
+
+export type AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostData = {
+    body?: never;
+    path: {
+        /**
+         * Check
+         */
+        check: string;
+    };
+    query?: never;
+    url: '/api/v1/notifications/alerts/{check}/ack';
+};
+
+export type AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostError = AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostErrors[keyof AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostErrors];
+
+export type AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostResponse = AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostResponses[keyof AcknowledgeAlertApiV1NotificationsAlertsCheckAckPostResponses];
+
+export type UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostData = {
+    body?: never;
+    path: {
+        /**
+         * Check
+         */
+        check: string;
+    };
+    query?: never;
+    url: '/api/v1/notifications/alerts/{check}/unack';
+};
+
+export type UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostError = UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostErrors[keyof UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostErrors];
+
+export type UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostResponse = UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostResponses[keyof UnacknowledgeAlertApiV1NotificationsAlertsCheckUnackPostResponses];
+
+export type SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostData = {
+    body: AlertSnoozeRequest;
+    path: {
+        /**
+         * Check
+         */
+        check: string;
+    };
+    query?: never;
+    url: '/api/v1/notifications/alerts/{check}/snooze';
+};
+
+export type SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostError = SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostErrors[keyof SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostErrors];
+
+export type SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponse = SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponses[keyof SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponses];
 
 export type ListTasksApiV1SchedulerGetData = {
     body?: never;

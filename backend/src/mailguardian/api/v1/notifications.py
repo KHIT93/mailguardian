@@ -10,21 +10,31 @@ configured one works, and the log of everything queued, sent, retried
 or failed.
 """
 
+from datetime import timedelta
+
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlmodel import select
 
 from mailguardian.api.deps import AdminUserDep, SessionDep
 from mailguardian.audit import log_action
 from mailguardian.config import get_settings
-from mailguardian.models import NotificationAttempt
+from mailguardian.models import NotificationAttempt, SystemAlertState
 from mailguardian.schemas.notification import (
+    AlertSnoozeRequest,
+    AlertStateRead,
     NotificationAttemptRead,
     NotificationClassRead,
     NotificationTestRequest,
     NotificationTestResult,
     TransportRead,
 )
-from mailguardian.services import notification_defs, notification_templates, outbound
+from mailguardian.services import (
+    alert_engine,
+    notification_defs,
+    notification_templates,
+    outbound,
+)
+from mailguardian.utils import utcnow
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -139,3 +149,116 @@ async def send_test_notification(
             detail={"code": "delivery_failed", "message": error},
         )
     return NotificationTestResult(transport=transport, recipient=payload.recipient)
+
+
+async def _alert_state_or_404(
+    session: SessionDep, check: str
+) -> SystemAlertState:
+    if check not in alert_engine.CHECKS:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "unknown_check", "message": f"Unknown check: {check}"},
+        )
+    row = (
+        await session.exec(
+            select(SystemAlertState).where(SystemAlertState.check == check)
+        )
+    ).first()
+    if row is None:
+        row = SystemAlertState(check=check)
+        session.add(row)
+        await session.flush()
+    return row
+
+
+@router.get("/alerts")
+async def list_alert_states(
+    _admin: AdminUserDep, session: SessionDep
+) -> list[AlertStateRead]:
+    """Every system check's alert state (#267): live, quiet or snoozed."""
+    rows = (
+        await session.exec(select(SystemAlertState).order_by(SystemAlertState.check))
+    ).all()
+    by_check = {row.check: row for row in rows}
+    return [
+        AlertStateRead(
+            check=check.key,
+            title=check.title,
+            impact=check.impact,
+            state=by_check[check.key].state if check.key in by_check else "ok",
+            first_failed_at=by_check[check.key].first_failed_at
+            if check.key in by_check
+            else None,
+            last_checked_at=by_check[check.key].last_checked_at
+            if check.key in by_check
+            else None,
+            last_notified_at=by_check[check.key].last_notified_at
+            if check.key in by_check
+            else None,
+            acknowledged=by_check[check.key].acked_at is not None
+            if check.key in by_check
+            else False,
+            snoozed_until=by_check[check.key].snoozed_until
+            if check.key in by_check
+            else None,
+        )
+        for check in alert_engine.CHECKS.values()
+    ]
+
+
+@router.post("/alerts/{check}/ack", status_code=status.HTTP_204_NO_CONTENT)
+async def acknowledge_alert(
+    check: str, admin: AdminUserDep, session: SessionDep
+) -> None:
+    """Stop reminders for this episode; a recovery still notifies (#267)."""
+    row = await _alert_state_or_404(session, check)
+    row.acked_at = utcnow()
+    session.add(row)
+    await log_action(
+        session,
+        action="alert.ack",
+        actor_id=admin.id,
+        target_type="system_check",
+        target_id=check,
+    )
+    await session.commit()
+
+
+@router.post("/alerts/{check}/unack", status_code=status.HTTP_204_NO_CONTENT)
+async def unacknowledge_alert(
+    check: str, admin: AdminUserDep, session: SessionDep
+) -> None:
+    """Resume reminders for an acknowledged episode."""
+    row = await _alert_state_or_404(session, check)
+    row.acked_at = None
+    session.add(row)
+    await log_action(
+        session,
+        action="alert.unack",
+        actor_id=admin.id,
+        target_type="system_check",
+        target_id=check,
+    )
+    await session.commit()
+
+
+@router.post("/alerts/{check}/snooze", status_code=status.HTTP_204_NO_CONTENT)
+async def snooze_alert(
+    check: str,
+    payload: AlertSnoozeRequest,
+    admin: AdminUserDep,
+    session: SessionDep,
+) -> None:
+    """Pause this check's reminders until a deadline."""
+    row = await _alert_state_or_404(session, check)
+    row.snoozed_until = utcnow() + timedelta(minutes=payload.minutes)
+    session.add(row)
+    await log_action(
+        session,
+        action="alert.snooze",
+        actor_id=admin.id,
+        target_type="system_check",
+        target_id=check,
+        detail={"minutes": payload.minutes},
+    )
+    await session.commit()

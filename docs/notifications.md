@@ -189,6 +189,46 @@ status; `mgctl notify log` carries the same filters). A drain can be
 triggered on demand through the scheduler task surface:
 `mgctl ingestion run notifications.drain`.
 
+## System alerts
+
+The dashboard's probes are request-time; the alert engine
+([#267](https://github.com/KHIT93/mailguardian/issues/267),
+`services/alert_engine.py`) gives them memory. The `system.checks`
+scheduler job probes the mail core every
+`MG_NOTIFY_ALERT_INTERVAL_SECONDS` — Postfix, Rspamd, Redis and ClamAV
+services, queue depth and oldest-entry age, disk usage, database — and
+each check keeps persistent state (`system_alert_states`):
+
+- **No flapping.** A check must fail two consecutive runs before its
+  problem is real, and pass two before it has recovered — a service
+  flapping faster than two cycles never alerts.
+- **Impact wording.** Each check carries its plain-language impact —
+  mail stopped, deferred, delayed, or passing unscanned — so an admin
+  knows what to do without reading a graph.
+- **One thread.** All system alerts share one outbox dedupe key: one
+  root cause tripping several checks produces one mail (the rest as
+  "Also affected"), a transport outage recovers with the newest state
+  and never the backlog, and a backend restart sends no duplicates —
+  the state lives in the database.
+- **Reminders, acknowledgement, snooze.** A confirmed problem reminds
+  every `MG_NOTIFY_ALERT_REMINDER_HOURS` until it clears.
+  `mgctl notify ack <check>` quiets an episode's reminders (a recovery
+  still notifies); `mgctl notify snooze <check> --minutes N` pauses
+  them until a deadline; the same actions exist as admin API endpoints
+  (`/notifications/alerts`, audited).
+- **Thresholds** are settings: `MG_NOTIFY_ALERT_QUEUE_DEPTH`,
+  `MG_NOTIFY_ALERT_QUEUE_AGE_MINUTES`, `MG_NOTIFY_ALERT_DISK_PERCENT`.
+- **The database problem.** The critical check cannot alert through a
+  database it cannot reach. With `MG_NOTIFY_CRITICAL_TRANSPORT` set
+  (webhook is the intended value), the database check bypasses the
+  outbox and sends directly through that second transport; and when
+  the scheduler itself cannot reach the database for two consecutive
+  ticks, a watchdog sends directly too — set
+  `MG_NOTIFY_ADMIN_RECIPIENTS` so recipients exist without a database
+  lookup.
+
+Node-offline alerts follow the multi-node work (#240).
+
 ## Choosing a transport
 
 `MG_NOTIFY_TRANSPORT` selects one of four delivery paths:
