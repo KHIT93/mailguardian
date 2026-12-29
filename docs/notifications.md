@@ -129,6 +129,42 @@ or an alert — is escaped on the way into HTML, whitespace-collapsed on
 the way into a subject header, and never turned into a link. The
 plain-text alternative carries it verbatim and harmlessly.
 
+## The outbox and delivery log
+
+Nothing sends inline ([#264](https://github.com/KHIT93/mailguardian/issues/264)).
+A producer — an account change, an alert, a digest — queues a
+*notification attempt*: one row per recipient, holding the rendered
+content and the template version that produced it. The
+`notifications.drain` scheduler job (every 30 s) sends due rows
+through the transport with retries, and everything that happened —
+queued, sent, retried, superseded, failed — is visible afterwards.
+
+- **Retries and backoff.** A failed send retries up to
+  `MG_NOTIFY_RETRY_ATTEMPTS` times (default 5) with linear backoff
+  (`attempts × MG_NOTIFY_RETRY_BACKOFF_SECONDS`, default 5 minutes);
+  then the row fails terminally with the transport's own reason in
+  the log. `MG_NOTIFY_OUTBOX_BATCH` (default 50) rate-limits sends
+  per drain run.
+- **No floods.** Rows in one event thread share a *dedupe key* — an
+  alert's start, reminders and recovery, a digest period. A newer
+  pending row supersedes an older one, and only the newest row per
+  key is ever sent: after a transport outage the recipient gets one
+  current notice, not the backlog, and a flapping service cannot
+  queue a stream of alerts. Rows already sent are never superseded.
+- **Policy applies at send time too.** Switching off a monitoring
+  alert stops exactly its queued rows; security notices are always-on
+  and drain regardless.
+
+Sending is asynchronous and best-effort by construction: queueing is
+a database write, the transport is only ever touched by the scheduler
+job, and neither can block the milter, an API request or ingestion.
+
+**The log** is the console's Notifications page
+(`GET /api/v1/notifications/log`, filters for class, recipient and
+status; `mgctl notify log` carries the same filters). A drain can be
+triggered on demand through the scheduler task surface:
+`mgctl ingestion run notifications.drain`.
+
 ## Choosing a transport
 
 `MG_NOTIFY_TRANSPORT` selects one of four delivery paths:

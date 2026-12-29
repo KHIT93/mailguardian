@@ -182,6 +182,15 @@ class Settings(BaseSettings):
     # authenticated console, and sign-in returns the visitor to the
     # target page (#252).
     notify_console_url: str = "http://localhost:3000"
+    # Outbox & delivery log (#264): the notifications.drain job sends
+    # pending rows through the transport with retries and backoff. The
+    # batch size is the rate limit — sends per drain run; a transport
+    # outage retries each row this many times with linear backoff
+    # (attempts × backoff seconds) before the row fails terminally and
+    # the reason lands in the delivery log.
+    notify_outbox_batch: int = 50
+    notify_retry_attempts: int = 5
+    notify_retry_backoff_seconds: int = 300
 
     # Scheduler
     scheduler_enabled: bool = True

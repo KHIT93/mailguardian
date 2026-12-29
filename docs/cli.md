@@ -70,7 +70,7 @@ for confirmation; pass `--yes` / `-y` to skip it.
 | `transport list` | Full processing log |
 | `symbols list\|thresholds` | Rspamd symbols and metric thresholds |
 | `learn stats` | Bayes feedback statistics |
-| `notify classes\|transports\|test` | Notification catalogue, transports and the test send |
+| `notify classes\|transports\|test\|log` | Notification catalogue, transports, test send and delivery log |
 
 Domains can be given by name or UUID; users by email or UUID; tasks by
 name or UUID. `mgctl <group> --help` lists every option.

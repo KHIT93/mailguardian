@@ -8,6 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The notification outbox and delivery log (#264): a
+  `notification_attempts` model — one row per notification per
+  recipient, holding the rendered content and the template version
+  that produced it (#263) — plus the `notifications.drain` scheduler
+  job that sends pending rows through the transport layer (#262) with
+  linear-backoff retries (`MG_NOTIFY_RETRY_ATTEMPTS`,
+  `MG_NOTIFY_RETRY_BACKOFF_SECONDS`) and a per-run rate limit
+  (`MG_NOTIFY_OUTBOX_BATCH`). Rows in one event thread share a dedupe
+  key; a newer pending row supersedes an older one and only the
+  newest is ever sent, so a transport outage recovers with one
+  current notice instead of the backlog and a flapping service cannot
+  queue a flood — delivered rows are never superseded. The opt-in
+  policy applies at send time too: switching off a monitoring class
+  stops exactly its queued rows while always-on security notices keep
+  draining. Everything is observable: the console's Notifications page
+  (filters for class, recipient and status, failure reasons inline),
+  `GET /api/v1/notifications/log` and `mgctl notify log`; a drain runs
+  on demand via `mgctl ingestion run notifications.drain`. Producers
+  (#265–#269) get one call — `outbox.enqueue(session, settings, …)` —
+  that applies the catalogue policy, renders once and never blocks.
 - Notification templates and sender identity (#263): every catalogue
   class renders subject, plain text and HTML from one shared layout in
   `services/notification_templates.py` — versioned per class so the

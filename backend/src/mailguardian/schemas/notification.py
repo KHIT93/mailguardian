@@ -1,12 +1,14 @@
-"""Notification API schemas (#262, #261).
+"""Notification API schemas (#262, #261, #264).
 
 The transport layer's public surface: which outbound transports are
-configured and available, the result of a test send, and the
-notification catalogue with each class's opt-in policy.
+configured and available, the result of a test send, the notification
+catalogue with each class's opt-in policy, and the delivery log.
 """
 
 import re
+from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, field_validator
 
@@ -65,3 +67,20 @@ class NotificationTestResult(BaseModel):
 
     transport: str
     recipient: str
+
+
+class NotificationAttemptRead(BaseModel):
+    """One row of the delivery log (#264): what, to whom, and how it went."""
+
+    uuid: UUID
+    notification_class: str
+    template_version: int
+    recipient: str
+    subject: str
+    status: Literal["pending", "sent", "failed", "superseded"]
+    attempts: int
+    last_error: str | None = None
+    dedupe_key: str | None = None
+    created_at: datetime
+    sent_at: datetime | None = None
+    next_attempt_at: datetime | None = None

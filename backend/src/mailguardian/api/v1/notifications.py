@@ -1,19 +1,24 @@
-"""Notification endpoints (#262, #261): the catalogue, transport
-discovery and the test send.
+"""Notification endpoints (#262, #261, #264): the catalogue, transport
+discovery, the test send and the delivery log.
 
 The catalogue and opt-in policy live in
-``services/notification_defs.py``; this router exposes the operator
-surface — which notification classes exist and may send, which
-transports are usable right now, and one button that proves the
-configured one works.
+``services/notification_defs.py``; pending and delivered notifications
+live in the outbox (``services/outbox.py``). This router exposes the
+operator surface — which notification classes exist and may send,
+which transports are usable right now, one button that proves the
+configured one works, and the log of everything queued, sent, retried
+or failed.
 """
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlmodel import select
 
 from mailguardian.api.deps import AdminUserDep, SessionDep
 from mailguardian.audit import log_action
 from mailguardian.config import get_settings
+from mailguardian.models import NotificationAttempt
 from mailguardian.schemas.notification import (
+    NotificationAttemptRead,
     NotificationClassRead,
     NotificationTestRequest,
     NotificationTestResult,
@@ -22,6 +27,47 @@ from mailguardian.schemas.notification import (
 from mailguardian.services import notification_defs, notification_templates, outbound
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+@router.get("/log")
+async def list_notification_log(
+    _admin: AdminUserDep,
+    session: SessionDep,
+    notification_class: str | None = None,
+    recipient: str | None = None,
+    attempt_status: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> list[NotificationAttemptRead]:
+    """The delivery log, newest first: class, recipient and status filters."""
+    query = select(NotificationAttempt).order_by(
+        NotificationAttempt.created_at.desc(),  # type: ignore[attr-defined]
+        NotificationAttempt.id.desc(),  # type: ignore[attr-defined]
+    )
+    if notification_class is not None:
+        query = query.where(NotificationAttempt.notification_class == notification_class)
+    if recipient is not None:
+        query = query.where(NotificationAttempt.recipient == recipient)
+    if attempt_status is not None:
+        query = query.where(NotificationAttempt.status == attempt_status)
+    rows = await session.exec(query.offset(offset).limit(limit))
+    return [
+        NotificationAttemptRead(
+            uuid=row.uuid,
+            notification_class=row.notification_class,
+            template_version=row.template_version,
+            recipient=row.recipient,
+            subject=row.subject,
+            status=row.status,  # type: ignore[arg-type]
+            attempts=row.attempts,
+            last_error=row.last_error,
+            dedupe_key=row.dedupe_key,
+            created_at=row.created_at,
+            sent_at=row.sent_at,
+            next_attempt_at=row.next_attempt_at,
+        )
+        for row in rows.all()
+    ]
 
 
 @router.get("/classes")

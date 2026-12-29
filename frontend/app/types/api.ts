@@ -271,3 +271,18 @@ export interface CountryStats {
   count: number
 }
 
+
+export interface NotificationAttemptRead {
+  uuid: string
+  notification_class: string
+  template_version: number
+  recipient: string
+  subject: string
+  status: 'pending' | 'sent' | 'failed' | 'superseded'
+  attempts: number
+  last_error: string | null
+  dedupe_key: string | null
+  created_at: string
+  sent_at: string | null
+  next_attempt_at: string | null
+}

@@ -1,14 +1,20 @@
-"""Notification API tests (#262, #261): transport discovery, the test
-send and the catalogue endpoint."""
+"""Notification API tests (#262, #261, #264): transport discovery, the
+test send, the catalogue and the delivery log endpoints."""
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from mailguardian.api.v1 import notifications as notifications_api
 from mailguardian.config import Settings
-from mailguardian.services import outbound
+from mailguardian.services import outbound, outbox
+from mailguardian.services.notification_templates import (
+    AccountChangeContext,
+    SignInAlertContext,
+)
 from mailguardian.services.outbound import OutboundError
 from tests.test_auth import auth_headers, bootstrap
 
@@ -22,6 +28,9 @@ CATALOGUE_KEYS = {
     "quarantine.digest",
     "test.message",
 }
+
+# Seeds rows through the real enqueue path (run_db commits).
+RunDb = Callable[[Callable[[AsyncSession], Awaitable[Any]]], Any]
 
 
 def test_transport_discovery_requires_an_admin(client: TestClient) -> None:
@@ -169,3 +178,106 @@ def test_test_send_validates_the_recipient(client: TestClient) -> None:
         headers=auth_headers(token),
     )
     assert response.status_code == 422
+
+
+async def _seed_log(session: AsyncSession) -> None:
+    """Two security rows and one failed system alert row."""
+    from datetime import UTC, datetime
+
+    from mailguardian.models import NotificationAttempt
+
+    settings = Settings(_env_file=None, notify_from="MailGuardian <mg@example.org>")
+    await outbox.enqueue(
+        session,
+        settings,
+        notification_class="security.account_change",
+        context=AccountChangeContext(
+            summary="Your password was changed",
+            when=datetime(2026, 12, 29, 14, 3, tzinfo=UTC),
+            ip="203.0.113.7",
+        ),
+        recipients=["alice@example.org"],
+    )
+    await outbox.enqueue(
+        session,
+        settings,
+        notification_class="security.signin_alert",
+        context=SignInAlertContext(
+            account_email="admin@example.org",
+            summary="A sign-in from a new device",
+            when=datetime(2026, 12, 29, 15, 0, tzinfo=UTC),
+        ),
+        recipients=["admin@example.org"],
+    )
+    # A terminal failure with its reason, straight into the log.
+    session.add(
+        NotificationAttempt(
+            notification_class="system.alert",
+            recipient="admin@example.org",
+            subject="MailGuardian: Postfix is not running",
+            text="body",
+            status="failed",
+            attempts=5,
+            last_error="sendmail exited with 1: relaying denied",
+        )
+    )
+
+
+def test_log_requires_an_admin(client: TestClient) -> None:
+    bootstrap(client)
+    assert client.get(f"{API}/log").status_code == 401
+
+
+def test_log_lists_attempts_with_filters(
+    client: TestClient, run_db: RunDb
+) -> None:
+    token = bootstrap(client)["token"]
+    run_db(_seed_log)
+
+    response = client.get(f"{API}/log", headers=auth_headers(token))
+    assert response.status_code == 200, response.text
+    entries = response.json()
+    assert len(entries) == 3  # newest first
+    assert entries[0]["status"] == "failed"
+    assert entries[0]["last_error"] == "sendmail exited with 1: relaying denied"
+    assert entries[0]["template_version"] >= 1
+    assert set(entries[0]) == {
+        "uuid",
+        "notification_class",
+        "template_version",
+        "recipient",
+        "subject",
+        "status",
+        "attempts",
+        "last_error",
+        "dedupe_key",
+        "created_at",
+        "sent_at",
+        "next_attempt_at",
+    }
+
+    by_class = client.get(
+        f"{API}/log",
+        params={"notification_class": "security.account_change"},
+        headers=auth_headers(token),
+    )
+    assert [e["notification_class"] for e in by_class.json()] == [
+        "security.account_change"
+    ]
+
+    by_recipient = client.get(
+        f"{API}/log",
+        params={"recipient": "admin@example.org"},
+        headers=auth_headers(token),
+    )
+    assert {e["notification_class"] for e in by_recipient.json()} == {
+        "security.signin_alert",
+        "system.alert",
+    }
+
+    by_status = client.get(
+        f"{API}/log",
+        params={"attempt_status": "failed"},
+        headers=auth_headers(token),
+    )
+    assert [e["status"] for e in by_status.json()] == ["failed"]
