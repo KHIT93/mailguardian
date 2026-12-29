@@ -44,8 +44,13 @@ def run_cli(
     """A runner whose CLI profile points at the in-process test client."""
     config_file = tmp_path / "cli.toml"
     monkeypatch.setenv("MG_CLI_CONFIG_FILE", str(config_file))
-    monkeypatch.delenv("MG_CLI_URL", raising=False)
-    monkeypatch.delenv("MG_CLI_TOKEN", raising=False)
+    # A developer's backend/.env may carry MG_CLI_URL/MG_CLI_TOKEN for
+    # their own mgctl use; pydantic-settings reads that file, and
+    # ``delenv`` cannot touch it. Present-but-empty process env vars win
+    # over the file, and empty is falsy — so the profile (or an explicit
+    # setenv in a test) stays the only token source in here.
+    monkeypatch.setenv("MG_CLI_URL", "")
+    monkeypatch.setenv("MG_CLI_TOKEN", "")
     monkeypatch.setattr(cli_client, "_new_http_client", lambda url: client)
     monkeypatch.setattr(cli_client.ApiClient, "close", lambda self: None)
     get_settings.cache_clear()
