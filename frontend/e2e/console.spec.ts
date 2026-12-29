@@ -82,7 +82,11 @@ test('sign in, find a message, release it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Mark spam' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Release', exact: true }).click()
-  await expect(page.getByText('Released and re-scanned')).toBeVisible()
+  // Exact on purpose: for the first second a toast exists, Reka UI also
+  // renders a hidden aria-live mirror ("Notification Released and
+  // re-scanned") for screen readers — a plain getByText matches both
+  // and dies on strict mode. Exact matches only the visible title.
+  await expect(page.getByText('Released and re-scanned', { exact: true })).toBeVisible()
   // one released badge from the message, one more from the transport
   // entry the release wrote — either way, the state is visible
   await expect(page.getByText('released', { exact: true }).first()).toBeVisible()
