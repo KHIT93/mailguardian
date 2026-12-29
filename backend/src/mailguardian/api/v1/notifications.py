@@ -19,7 +19,7 @@ from mailguardian.schemas.notification import (
     NotificationTestResult,
     TransportRead,
 )
-from mailguardian.services import notification_defs, outbound
+from mailguardian.services import notification_defs, notification_templates, outbound
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -66,8 +66,9 @@ async def send_test_notification(
     there is one) is the transport's own reason, never a stack trace.
     """
     settings = get_settings()
-    message = outbound.build_test_message(
+    message = notification_templates.build_test_outbound(
         payload.recipient,
+        settings,
         subject=payload.subject,
         text=payload.text,
     )

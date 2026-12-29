@@ -176,6 +176,12 @@ class Settings(BaseSettings):
     # as admins@example.org). Empty — the default — resolves to every
     # global admin user at send time.
     notify_admin_recipients: list[str] = []
+    # The console's base URL as notification recipients see it (#263):
+    # every link in every notification is built from this. Set it to
+    # the address the console is served from — links point into the
+    # authenticated console, and sign-in returns the visitor to the
+    # target page (#252).
+    notify_console_url: str = "http://localhost:3000"
 
     # Scheduler
     scheduler_enabled: bool = True
