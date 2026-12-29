@@ -136,3 +136,66 @@ def test(
         data,
         f"Test notification sent to {data['recipient']} via {data['transport']}.",
     )
+
+
+@notify_app.command("alerts")
+@handle_errors
+def alerts() -> None:
+    """List every system check's alert state (#267)."""
+    with open_client() as client:
+        data = client.get("/notifications/alerts")
+    output.print_table(
+        "System alert states",
+        ["Check", "State", "Acked", "Snoozed until", "Since", "Impact"],
+        [
+            (
+                item["check"],
+                item["state"],
+                "yes" if item["acknowledged"] else "—",
+                (item["snoozed_until"] or "—")[:19].replace("T", " ") or "—",
+                (item["first_failed_at"] or "—")[:19].replace("T", " "),
+                item["impact"],
+            )
+            for item in data
+        ],
+        json_data=data,
+    )
+
+
+@notify_app.command("ack")
+@handle_errors
+def ack(check: str = typer.Argument(..., help="The check key, e.g. service.postfix")) -> None:
+    """Stop reminders for this episode; a recovery still notifies."""
+    with open_client() as client:
+        client.post(f"/notifications/alerts/{check}/ack")
+    output.emit_result(
+        {"check": check, "acked": True},
+        f"Acknowledged {check} for this episode.",
+    )
+
+
+@notify_app.command("unack")
+@handle_errors
+def unack(check: str = typer.Argument(..., help="The check key, e.g. service.postfix")) -> None:
+    """Resume reminders for an acknowledged episode."""
+    with open_client() as client:
+        client.post(f"/notifications/alerts/{check}/unack")
+    output.emit_result(
+        {"check": check, "acked": False},
+        f"Reminders resumed for {check}.",
+    )
+
+
+@notify_app.command("snooze")
+@handle_errors
+def snooze(
+    check: str = typer.Argument(..., help="The check key, e.g. service.postfix"),
+    minutes: int = typer.Option(240, "--minutes", min=1, max=24 * 60 * 7),
+) -> None:
+    """Pause this check's reminders until a deadline."""
+    with open_client() as client:
+        client.post(f"/notifications/alerts/{check}/snooze", json_body={"minutes": minutes})
+    output.emit_result(
+        {"check": check, "minutes": minutes},
+        f"Snoozed {check} for {minutes} minutes.",
+    )

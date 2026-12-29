@@ -113,10 +113,11 @@ def test_what_is_implemented_today() -> None:
             "test.message",
             "security.account_change",
             "security.signin_alert",
+            "system.alert",
         ):
             assert notification_class.implemented is True
         else:
-            # The senders land with #240, #267–#269; until then a
+            # The senders land with #240, #268–#269; until then a
             # toggle exists but nothing sends.
             assert notification_class.implemented is False
     # The manual class stays manual.

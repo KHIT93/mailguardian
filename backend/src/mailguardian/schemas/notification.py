@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 # Deliberately permissive: the transport layer's job is delivery, not
 # address policy. One @ and one . after it catches typos without
@@ -84,3 +84,23 @@ class NotificationAttemptRead(BaseModel):
     created_at: datetime
     sent_at: datetime | None = None
     next_attempt_at: datetime | None = None
+
+
+class AlertStateRead(BaseModel):
+    """One system check's alert state (#267): live, quiet, or snoozed."""
+
+    check: str
+    title: str
+    impact: str
+    state: Literal["ok", "active"]
+    first_failed_at: datetime | None = None
+    last_checked_at: datetime | None = None
+    last_notified_at: datetime | None = None
+    acknowledged: bool = False
+    snoozed_until: datetime | None = None
+
+
+class AlertSnoozeRequest(BaseModel):
+    """Pause one check's reminders until a deadline."""
+
+    minutes: int = Field(default=240, ge=1, le=24 * 60 * 7)

@@ -31,7 +31,8 @@ from mailguardian.models import (
 from mailguardian.parsers.postfix import parse_postfix_line
 from mailguardian.parsers.rspamd import parse_rspamd_line
 from mailguardian.runtime import CoreContainer
-from mailguardian.services import outbox, policy, signals
+from mailguardian.services import alert_engine, outbound, outbox, policy, signals
+from mailguardian.services.notification_templates import build_outbound_message
 from mailguardian.utils import utcnow
 
 logger = logging.getLogger(__name__)
@@ -91,6 +92,13 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
     # The outbox drain is unconditional: security notices are
     # always-on (#261), so their queue must always be moving (#264).
     await ensure_task(session, "notifications.drain", interval_seconds=30)
+    # System checks keep their own memory (#267); notifications
+    # self-gate on the catalogue policy.
+    await ensure_task(
+        session,
+        "system.checks",
+        interval_seconds=settings.notify_alert_interval_seconds,
+    )
     if settings.policy_sync_enabled:
         await ensure_task(
             session,
@@ -154,7 +162,53 @@ async def _runner_loop(tick_seconds: int) -> None:
                 await run_due_tasks(session)
         except Exception:  # noqa: BLE001 — the loop must survive DB outages
             logger.exception("Scheduler tick failed")
+            _watchdog["failures"] += 1
+            now = utcnow()
+            if (
+                _watchdog["failures"] >= 2
+                and _watchdog["alerted_at"] is None
+            ):
+                _watchdog["alerted_at"] = now
+                await _database_watchdog_alert("started")
+        else:
+            if _watchdog["alerted_at"] is not None:
+                _watchdog["alerted_at"] = None
+                await _database_watchdog_alert("recovered")
+            _watchdog["failures"] = 0
         await asyncio.sleep(tick_seconds)
+
+
+# In-process memory for the database watchdog (#267): when the
+# scheduler itself cannot reach the database, the outbox is gone with
+# it, so the watchdog sends directly through the critical transport
+# and keeps its own cooldown. Recipients must come from configuration
+# — the database holding the admin list is the thing that is down.
+_watchdog: dict[str, Any] = {"failures": 0, "alerted_at": None}
+
+
+async def _database_watchdog_alert(state: str) -> None:
+    """The last-resort database alert: direct, configured, best-effort."""
+    settings = get_settings()
+    if not settings.notify_critical_transport or not settings.notify_admin_recipients:
+        return
+    check = alert_engine.CHECKS["database"]
+    context = alert_engine.SystemAlertContext(
+        title=check.title,
+        impact=check.impact,
+        state=state,  # type: ignore[arg-type]
+        when=utcnow(),
+        reminder_hours=settings.notify_alert_reminder_hours,
+    )
+    try:
+        message = build_outbound_message(
+            "system.alert", context, list(settings.notify_admin_recipients), settings
+        )
+        await outbound.TRANSPORTS[
+            settings.notify_critical_transport or ""
+        ].send(settings, message)
+        logger.warning("Database watchdog sent a %s alert", state)
+    except Exception:  # noqa: BLE001 — last resort by definition
+        logger.warning("Database watchdog alert failed", exc_info=True)
 
 
 def start_runner(tick_seconds: int) -> asyncio.Task[None]:
@@ -230,6 +284,29 @@ async def notifications_drain(
     summary is persisted as the task payload.
     """
     return {"last_summary": await outbox.drain(session, get_settings())}
+
+
+@register("system.checks")
+async def system_checks(
+    session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Probe the mail core and maintain alert state (#267).
+
+    Services, queue, disk and database — with confirmation damping,
+    one-thread notifications, reminders, acknowledgement and snooze.
+    The summary is persisted as the task payload.
+    """
+    settings = get_settings()
+    controller = await CoreContainer.rspamd_controller_client()
+    redis = await CoreContainer.redis_client()
+    try:
+        summary = await alert_engine.run_checks(
+            session, settings, rspamd=controller, redis=redis
+        )
+    finally:
+        await controller.aclose()
+        await redis.aclose()
+    return {**payload, "last_summary": summary}
 
 
 @register("signals.run")

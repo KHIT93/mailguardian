@@ -829,6 +829,32 @@ def test_notify_log_lists_the_delivery_log(
     assert "alice@example.org" in human.output
 
 
+def test_notify_alerts_ack_and_snooze(
+    client: TestClient,
+    run_cli: CliRunner,
+    tmp_path: Path,
+) -> None:
+    write_profile(tmp_path / "cli.toml", bootstrap(client)["token"])
+
+    states = invoke_json(run_cli, "notify", "alerts")
+    by_check = {item["check"]: item for item in states}
+    assert "service.postfix" in by_check
+    assert by_check["service.postfix"]["state"] == "ok"
+    assert by_check["database"]["title"] == "The console cannot reach its database"
+
+    acked = invoke_json(run_cli, "notify", "ack", "service.postfix")
+    assert acked == {"check": "service.postfix", "acked": True}
+    snoozed = invoke_json(run_cli, "notify", "snooze", "service.postfix", "--minutes", "30")
+    assert snoozed == {"check": "service.postfix", "minutes": 30}
+    unacked = invoke_json(run_cli, "notify", "unack", "service.postfix")
+    assert acked and unacked == {"check": "service.postfix", "acked": False}
+
+    human = run_cli.invoke(cli_app, ["notify", "alerts"])
+    assert human.exit_code == 0, human.output
+    assert "System alert states" in human.output
+    assert "service.postfix" in human.output
+
+
 def test_notify_test_reports_transport_failures(
     client: TestClient,
     run_cli: CliRunner,

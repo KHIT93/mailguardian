@@ -191,6 +191,23 @@ class Settings(BaseSettings):
     notify_outbox_batch: int = 50
     notify_retry_attempts: int = 5
     notify_retry_backoff_seconds: int = 300
+    # System alert engine (#267): the system.checks job probes services,
+    # queue, disk and database on this cadence; a confirmed problem
+    # alerts once, reminds on this interval, and recovers once. Checks
+    # need two consecutive failing (or passing) evaluations before a
+    # state change counts, so flapping never alerts. Thresholds:
+    # queue entries, oldest queue entry age, disk usage percent.
+    notify_alert_interval_seconds: int = 60
+    notify_alert_reminder_hours: int = 4
+    notify_alert_queue_depth: int = 200
+    notify_alert_queue_age_minutes: int = 60
+    notify_alert_disk_percent: int = 90
+    # A second transport for critical alerts (#262/#267): when set,
+    # critical checks (the database) send directly through this
+    # transport instead of the outbox — reachable even when the
+    # database the alert is about is down. Webhook is the intended
+    # value; unset means critical alerts ride the outbox like the rest.
+    notify_critical_transport: Literal["local", "smtp", "sendgrid", "webhook"] | None = None
 
     # Scheduler
     scheduler_enabled: bool = True
