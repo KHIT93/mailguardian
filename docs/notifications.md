@@ -1,14 +1,102 @@
 # Outbound notifications
 
 MailGuardian can send its own operational mail — quarantine digests,
-system alerts, security notices and test messages. The catalogue of
-notifications and their on/off policy is tracked in
-[#261](https://github.com/KHIT93/mailguardian/issues/261); this page
-documents the **delivery layer** ([#262](https://github.com/KHIT93/mailguardian/issues/262)):
-which transport sends them and how to prove it works.
+system alerts, security notices and test messages. Two layers make
+that up, and both must agree before anything is sent: the
+**catalogue** ([#261](https://github.com/KHIT93/mailguardian/issues/261))
+decides *what* may be sent and to whom, and the **delivery layer**
+([#262](https://github.com/KHIT93/mailguardian/issues/262)) decides
+*how* it leaves the appliance.
 
 Nothing is sent until both a notification class *and* a delivery
 transport with a recipient are configured. A fresh install is silent.
+
+## The catalogue
+
+| Notification | Class key | Recipient | When | Control and default |
+| --- | --- | --- | --- | --- |
+| Security settings changed | `security.account_change` | The affected user | Immediately after the change | Always on ([#265](https://github.com/KHIT93/mailguardian/issues/265)) |
+| Lockout or suspicious sign-in | `security.signin_alert` | The user; global admins too for admin accounts | Immediately, capped per hour | Always on ([#266](https://github.com/KHIT93/mailguardian/issues/266)) |
+| Mail flow or filtering at risk | `system.alert` | Global admins | On state change, reminder every 4 h, one recovery notice | Toggle, on — can be acknowledged or snoozed ([#267](https://github.com/KHIT93/mailguardian/issues/267)) |
+| Node offline | `node.offline` | Global admins | After a ~5 min grace period, and on recovery | Toggle, on ([#240](https://github.com/KHIT93/mailguardian/issues/240)) |
+| Quarantine digest | `quarantine.digest` | End users | Daily or weekly, only when something new was held | Off until an admin enables it ([#269](https://github.com/KHIT93/mailguardian/issues/269)) |
+| Test message | `test.message` | An address an admin enters | On demand | Always available ([#262](https://github.com/KHIT93/mailguardian/issues/262)) |
+
+The catalogue lives in code — `services/notification_defs.py` — and
+this table, the API (`GET /api/v1/notifications/classes`) and
+`mgctl notify classes` all read the same definitions. Classes whose
+producer has not landed yet report status `planned`: their toggles
+exist, but nothing sends.
+
+### Always-on, toggleable, manual
+
+- **Security notices are always on.** There is no switch, on purpose:
+  a user whose password or passkey changed must hear about it, and a
+  lockout must be visible. Switching off a monitoring alert never
+  silences them.
+- **Monitoring mail is toggleable** and defaults on (`system.alert`,
+  `node.offline`) — operators who configured a transport want to know
+  when mail is at risk. Each toggle is one `MG_NOTIFY_*` setting, and
+  turning one off stops only that class.
+- **The digest is the opt-in class**: off until an admin enables it,
+  because end users never asked MailGuardian to mail them.
+- **The test message is manual** — no automatic sends, always
+  available.
+
+### Recipients
+
+- **System-level notifications** (alerts, node offline) go to the
+  addresses in `MG_NOTIFY_ADMIN_RECIPIENTS` — a role mailbox such as
+  `admins@example.org` — or, when that is empty (the default), to
+  every global admin user's own address at send time.
+- **Security notices** go to the affected user; sign-in alerts for
+  admin accounts also reach the global admins.
+- **Digests** go to the end user whose mail was held. How aliases,
+  shared mailboxes and distribution lists map to digest recipients is
+  decided with the digest itself ([#269](https://github.com/KHIT93/mailguardian/issues/269)).
+
+### Deferred candidates
+
+Agreed as catalogue-worthy, deliberately not built yet:
+
+- Unusual outbound volume from an internal sender (needs outbound
+  direction modelling first).
+- TLS certificate expiring, stale virus signatures or filter rules
+  (likely folds into
+  [#267](https://github.com/KHIT93/mailguardian/issues/267) or a
+  follow-up).
+- Weekly summary (after the digest proves itself).
+- DNS health (with
+  [#17](https://github.com/KHIT93/mailguardian/issues/17)).
+- Release request and decision (not needed while every in-scope user
+  can release held messages themselves).
+
+### Safety rules
+
+Every producer follows these; they are the difference between an
+operations notice and a phishing training failure.
+
+- **Opening a link must never change anything.** Mail scanners and
+  previewers follow links. Release needs a button press on a
+  confirmation page.
+- **Users authenticate.** Digest and alert links point into the
+  console; the sign-in flow returns the user to the target page. No
+  public tokenized links.
+- **Treat sender and subject as hostile.** They are escaped and never
+  turned into links.
+- **No one-click "always allow" from email.** List changes happen in
+  the console, where authentication results are visible.
+- **Do not quarantine your own notices** — exempt them by how they are
+  submitted, never by From address.
+- **Limit metadata.** Digests offer full, sender-only or counts-only
+  detail; admin summaries keep to counts where possible.
+- **Keep email 2FA
+  ([#52](https://github.com/KHIT93/mailguardian/issues/52))
+  separate.** It is a login factor with its own expiry and rate
+  limits, and a mail outage could lock admins out.
+- **Look nothing like phishing.** A consistent sender that passes SPF,
+  DKIM and DMARC, calm wording, visible console URLs, no tracking
+  pixels, no remote images.
 
 ## Choosing a transport
 
@@ -99,17 +187,20 @@ exact request body.
 
 ## Proving it works
 
-The transport layer exposes a small operator surface:
+The notification layer exposes a small operator surface:
 
+- `GET /api/v1/notifications/classes` — the catalogue with every
+  class's policy and current state.
 - `GET /api/v1/notifications/transports` — every transport with its
   availability and, when it cannot be selected, the reason.
 - `POST /api/v1/notifications/test` — send one test notification
   through the configured transport; the attempt is audited and failures
   return the transport's own reason.
 
-The CLI wraps both:
+The CLI wraps all three:
 
 ```bash
+mgctl notify classes
 mgctl notify transports
 mgctl notify test you@example.org
 ```

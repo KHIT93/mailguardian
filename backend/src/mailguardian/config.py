@@ -162,6 +162,21 @@ class Settings(BaseSettings):
     notify_webhook_url: str | None = None
     notify_webhook_secret: str | None = None
 
+    # Notification catalogue & opt-in policy (#261): security notices
+    # are always on — there is no switch, on purpose; monitoring mail
+    # is toggleable and defaults on, but stays inert until its producer
+    # lands (#267 system alerts, #240 node offline); the digest is the
+    # one opt-in class, off until an admin enables it (#269). Every
+    # class stays silent until a transport and a recipient exist too.
+    notify_system_alerts_enabled: bool = True
+    notify_node_offline_enabled: bool = True
+    notify_digest_enabled: bool = False
+    # Where system-level notifications go when the global-admin users'
+    # own addresses are not the right destination (a role mailbox such
+    # as admins@example.org). Empty — the default — resolves to every
+    # global admin user at send time.
+    notify_admin_recipients: list[str] = []
+
     # Scheduler
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 30

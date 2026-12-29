@@ -759,6 +759,33 @@ def test_notify_transports_and_test_send(
     assert sent == {"transport": "local", "recipient": "alice@example.org"}
 
 
+def test_notify_classes_lists_the_catalogue(
+    client: TestClient,
+    run_cli: CliRunner,
+    tmp_path: Path,
+) -> None:
+    write_profile(tmp_path / "cli.toml", bootstrap(client)["token"])
+
+    classes = invoke_json(run_cli, "notify", "classes")
+    by_key = {item["key"]: item for item in classes}
+    assert set(by_key) == {
+        "security.account_change",
+        "security.signin_alert",
+        "system.alert",
+        "node.offline",
+        "quarantine.digest",
+        "test.message",
+    }
+    assert by_key["security.account_change"]["policy"] == "always-on"
+    assert by_key["quarantine.digest"]["setting"] == "MG_NOTIFY_DIGEST_ENABLED"
+    assert by_key["test.message"]["status"] == "active"
+
+    human = run_cli.invoke(cli_app, ["notify", "classes"])
+    assert human.exit_code == 0, human.output
+    assert "Notification catalogue" in human.output
+    assert "MG_NOTIFY_DIGEST_ENABLED" in human.output
+
+
 def test_notify_test_reports_transport_failures(
     client: TestClient,
     run_cli: CliRunner,

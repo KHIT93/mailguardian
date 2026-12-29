@@ -1,20 +1,83 @@
-"""Notification API tests (#262): transport discovery and the test send."""
+"""Notification API tests (#262, #261): transport discovery, the test
+send and the catalogue endpoint."""
 
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from mailguardian.api.v1 import notifications as notifications_api
+from mailguardian.config import Settings
 from mailguardian.services import outbound
 from mailguardian.services.outbound import OutboundError
 from tests.test_auth import auth_headers, bootstrap
 
 API = "/api/v1/notifications"
 
+CATALOGUE_KEYS = {
+    "security.account_change",
+    "security.signin_alert",
+    "system.alert",
+    "node.offline",
+    "quarantine.digest",
+    "test.message",
+}
+
 
 def test_transport_discovery_requires_an_admin(client: TestClient) -> None:
     bootstrap(client)
     assert client.get(f"{API}/transports").status_code == 401
+
+
+def test_catalogue_requires_an_admin(client: TestClient) -> None:
+    bootstrap(client)
+    assert client.get(f"{API}/classes").status_code == 401
+
+
+def test_catalogue_lists_every_class_with_its_policy(
+    client: TestClient,
+) -> None:
+    token = bootstrap(client)["token"]
+
+    response = client.get(f"{API}/classes", headers=auth_headers(token))
+    assert response.status_code == 200, response.text
+    by_key = {item["key"]: item for item in response.json()}
+    assert set(by_key) == CATALOGUE_KEYS
+
+    # Security notices: always on, no setting to flip, not switchable off.
+    for key in ("security.account_change", "security.signin_alert"):
+        assert by_key[key]["policy"] == "always-on"
+        assert by_key[key]["enabled"] is True
+        assert by_key[key]["setting"] is None
+    # The digest: the one opt-in class.
+    assert by_key["quarantine.digest"]["policy"] == "toggleable"
+    assert by_key["quarantine.digest"]["setting"] == "MG_NOTIFY_DIGEST_ENABLED"
+    assert by_key["quarantine.digest"]["default_enabled"] is False
+    # Only the test message has a producer today; the rest are planned.
+    assert by_key["test.message"]["status"] == "active"
+    assert by_key["test.message"]["policy"] == "manual"
+    for key in CATALOGUE_KEYS - {"test.message"}:
+        assert by_key[key]["status"] == "planned"
+
+
+def test_catalogue_reflects_the_settings_toggles(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = bootstrap(client)["token"]
+    settings = Settings(
+        _env_file=None,
+        notify_digest_enabled=True,
+        notify_system_alerts_enabled=False,
+    )
+    monkeypatch.setattr(notifications_api, "get_settings", lambda: settings)
+
+    response = client.get(f"{API}/classes", headers=auth_headers(token))
+    assert response.status_code == 200, response.text
+    by_key = {item["key"]: item for item in response.json()}
+    assert by_key["quarantine.digest"]["enabled"] is True
+    assert by_key["system.alert"]["enabled"] is False
+    # Security notices stay on regardless of any toggle.
+    assert by_key["security.account_change"]["enabled"] is True
 
 
 def test_transport_discovery_reports_availability(

@@ -1005,6 +1005,56 @@ export type NodeRead = {
 };
 
 /**
+ * NotificationClassRead
+ *
+ * One catalogue entry: what it is, who gets it, and its policy.
+ *
+ * ``enabled`` is the current opt-in state (always true for always-on
+ * and manual classes); ``setting`` names the ``MG_*`` variable behind
+ * a toggleable one. ``status`` is honest about producers that have
+ * not landed yet — a planned class sends nothing regardless of its
+ * toggle.
+ */
+export type NotificationClassRead = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Recipient
+     */
+    recipient: string;
+    /**
+     * Policy
+     */
+    policy: 'always-on' | 'toggleable' | 'manual';
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Default Enabled
+     */
+    default_enabled: boolean;
+    /**
+     * Setting
+     */
+    setting?: string | null;
+    /**
+     * Status
+     */
+    status: 'active' | 'planned';
+};
+
+/**
  * NotificationTestRequest
  *
  * Send one test notification through the configured transport.
@@ -3225,6 +3275,24 @@ export type GetNodeApiV1NodesNodeUuidGetResponses = {
 };
 
 export type GetNodeApiV1NodesNodeUuidGetResponse = GetNodeApiV1NodesNodeUuidGetResponses[keyof GetNodeApiV1NodesNodeUuidGetResponses];
+
+export type ListNotificationClassesApiV1NotificationsClassesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/classes';
+};
+
+export type ListNotificationClassesApiV1NotificationsClassesGetResponses = {
+    /**
+     * Response List Notification Classes Api V1 Notifications Classes Get
+     *
+     * Successful Response
+     */
+    200: Array<NotificationClassRead>;
+};
+
+export type ListNotificationClassesApiV1NotificationsClassesGetResponse = ListNotificationClassesApiV1NotificationsClassesGetResponses[keyof ListNotificationClassesApiV1NotificationsClassesGetResponses];
 
 export type ListTransportsApiV1NotificationsTransportsGetData = {
     body?: never;

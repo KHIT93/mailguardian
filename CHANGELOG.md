@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The notification catalogue and opt-in policy (#261): the six classes
+  of mail MailGuardian may send about itself, defined once in
+  `services/notification_defs.py` and read from there by the docs
+  (`docs/notifications.md`), `GET /api/v1/notifications/classes` and
+  `mgctl notify classes`. Security notices (`security.account_change`,
+  `security.signin_alert`) are always on — there is no switch, on
+  purpose; monitoring mail (`system.alert`, `node.offline`) is
+  toggleable and defaults on (`MG_NOTIFY_SYSTEM_ALERTS_ENABLED`,
+  `MG_NOTIFY_NODE_OFFLINE_ENABLED`); the quarantine digest
+  (`quarantine.digest`) is the one opt-in class, off until an admin
+  enables it (`MG_NOTIFY_DIGEST_ENABLED`); the test message
+  (`test.message`) is manual. System-level recipients come from
+  `MG_NOTIFY_ADMIN_RECIPIENTS` (a role mailbox) or, by default, every
+  global admin user's own address at send time. Each class reports
+  `active` or `planned` — a planned class keeps its toggle but sends
+  nothing until its producer lands (#240, #265–#269) — and nothing
+  sends at all until both a class and a delivery transport with a
+  recipient are configured (#262). Catalogue invariants (one flag per
+  toggleable class, advertised defaults matching the configuration,
+  no switch ever for security notices, silent fresh installs) are
+  pinned by tests.
 - Unified logging for every entry point: the API, the milter and
   `mgctl` all funnel through `mailguardian/logging.py`, leaving exactly
   one handler on the root logger — the `uvicorn` loggers are taken over

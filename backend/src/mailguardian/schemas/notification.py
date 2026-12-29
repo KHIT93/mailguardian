@@ -1,10 +1,12 @@
-"""Notification API schemas (#262).
+"""Notification API schemas (#262, #261).
 
 The transport layer's public surface: which outbound transports are
-configured and available, and the result of a test send.
+configured and available, the result of a test send, and the
+notification catalogue with each class's opt-in policy.
 """
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
@@ -20,6 +22,27 @@ class TransportRead(BaseModel):
     name: str
     available: bool
     reason: str | None = None
+
+
+class NotificationClassRead(BaseModel):
+    """One catalogue entry: what it is, who gets it, and its policy.
+
+    ``enabled`` is the current opt-in state (always true for always-on
+    and manual classes); ``setting`` names the ``MG_*`` variable behind
+    a toggleable one. ``status`` is honest about producers that have
+    not landed yet — a planned class sends nothing regardless of its
+    toggle.
+    """
+
+    key: str
+    title: str
+    description: str
+    recipient: str
+    policy: Literal["always-on", "toggleable", "manual"]
+    enabled: bool
+    default_enabled: bool
+    setting: str | None = None
+    status: Literal["active", "planned"]
 
 
 class NotificationTestRequest(BaseModel):
