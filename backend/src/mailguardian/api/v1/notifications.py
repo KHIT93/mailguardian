@@ -1,8 +1,11 @@
-"""Notification endpoints (#262): transport discovery and the test send.
+"""Notification endpoints (#262, #261): the catalogue, transport
+discovery and the test send.
 
-The catalogue and opt-in policy live in #261; this router exposes the
-delivery layer's small operator surface — which transports are usable
-right now, and one button that proves the configured one works.
+The catalogue and opt-in policy live in
+``services/notification_defs.py``; this router exposes the operator
+surface — which notification classes exist and may send, which
+transports are usable right now, and one button that proves the
+configured one works.
 """
 
 from fastapi import APIRouter, HTTPException, status
@@ -11,13 +14,34 @@ from mailguardian.api.deps import AdminUserDep, SessionDep
 from mailguardian.audit import log_action
 from mailguardian.config import get_settings
 from mailguardian.schemas.notification import (
+    NotificationClassRead,
     NotificationTestRequest,
     NotificationTestResult,
     TransportRead,
 )
-from mailguardian.services import outbound
+from mailguardian.services import notification_defs, outbound
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+@router.get("/classes")
+async def list_notification_classes(_admin: AdminUserDep) -> list[NotificationClassRead]:
+    """The notification catalogue with every class's current policy state."""
+    settings = get_settings()
+    return [
+        NotificationClassRead(
+            key=notification_class.key,
+            title=notification_class.title,
+            description=notification_class.description,
+            recipient=notification_class.recipient,
+            policy=notification_class.policy,
+            enabled=notification_defs.class_enabled(notification_class, settings),
+            default_enabled=notification_class.default_enabled,
+            setting=notification_defs.setting_name(notification_class),
+            status="active" if notification_class.implemented else "planned",
+        )
+        for notification_class in notification_defs.CATALOGUE
+    ]
 
 
 @router.get("/transports")

@@ -1,11 +1,41 @@
-"""Notification transport commands: discovery and the test send (#262)."""
+"""Notification commands: the catalogue, transport discovery and the
+test send (#261, #262)."""
 
 import typer
 
 from mailguardian.cli import output
 from mailguardian.cli.client import handle_errors, open_client
 
-notify_app = typer.Typer(help="Inspect and test outbound notification transports")
+notify_app = typer.Typer(help="Inspect the notification catalogue and test delivery")
+
+
+@notify_app.command("classes")
+@handle_errors
+def classes() -> None:
+    """List the notification catalogue and every class's policy state."""
+    with open_client() as client:
+        data = client.get("/notifications/classes")
+    output.print_table(
+        "Notification catalogue",
+        ["Class", "Policy", "Enabled", "Setting"],
+        [
+            (
+                item["key"],
+                # A planned class keeps its toggle but has no producer
+                # yet — starred here, spelled out in the footnote below.
+                item["policy"] + ("" if item["status"] == "active" else "*"),
+                "yes" if item["enabled"] else "no",
+                item.get("setting") or "—",
+            )
+            for item in data
+        ],
+        json_data=data,
+    )
+    if any(item["status"] == "planned" for item in data):
+        output.message(
+            "[dim]* planned — the toggle exists but nothing sends until the "
+            "producer lands (#240, #265–#269).[/dim]"
+        )
 
 
 @notify_app.command("transports")
