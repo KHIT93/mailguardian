@@ -98,6 +98,37 @@ operations notice and a phishing training failure.
   DKIM and DMARC, calm wording, visible console URLs, no tracking
   pixels, no remote images.
 
+## Templates, links and sender identity
+
+Every notification is rendered by one template module
+([#263](https://github.com/KHIT93/mailguardian/issues/263),
+`services/notification_templates.py`): subject, plain text and HTML
+from a single shared layout, in the console's wording — plain verdict
+language (#251) and the signals' own prose (#239) where a message is
+cited. Each render carries a template version, so the delivery log
+(#264) can tie a sent row to the exact wording that produced it.
+
+**Sender identity** is one configuration for every class and
+transport: `MG_NOTIFY_FROM` (a display name is allowed) and optional
+`MG_NOTIFY_REPLY_TO`. Leave `MG_NOTIFY_FROM` unset and nothing sends.
+
+**Links** are built from `MG_NOTIFY_CONSOLE_URL` — the console's base
+URL as recipients see it — and static console paths only. Message data
+never enters a URL: there are no tokenized links, nothing for a mail
+scanner's link-following to trip over, and no link can be aimed
+anywhere but the console. Links point straight at their target page;
+an unauthenticated visit is redirected to sign-in with the target
+remembered, so the link works signed in or not.
+
+**Styling** is inline CSS in the console's palette — no remote
+images, no web fonts, no tracking pixels. A notification renders
+offline and phones home never.
+
+**Hostile text** — sender names and subject lines quoted in a digest
+or an alert — is escaped on the way into HTML, whitespace-collapsed on
+the way into a subject header, and never turned into a link. The
+plain-text alternative carries it verbatim and harmlessly.
+
 ## Choosing a transport
 
 `MG_NOTIFY_TRANSPORT` selects one of four delivery paths:

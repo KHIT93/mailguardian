@@ -1,8 +1,9 @@
 """Outbound notification delivery (#262).
 
 One transport layer for every mail MailGuardian sends itself. The
-notification catalogue (#261) decides *what* is sent; this module owns
-*how*:
+notification catalogue (#261) decides *what* may be sent and the
+templates (#263, ``notification_templates.py``) own the content; this
+module owns *how* it leaves the appliance:
 
 - ``local``  — hand the message to the Postfix stack the appliance
   already runs (the default; no extra dependency).
@@ -345,25 +346,3 @@ async def send_notification(
     await transport.send(settings, message)
     logger.info("Notification delivered via %s to %s", name, message.recipients)
     return name
-
-
-def build_test_message(
-    recipient: str,
-    *,
-    subject: str | None = None,
-    text: str | None = None,
-) -> OutboundMessage:
-    """The message `mgctl notify test` and the console's button send."""
-    return OutboundMessage(
-        subject=subject or "MailGuardian test notification",
-        text=text
-        or (
-            "This is a test notification from MailGuardian.\n\n"
-            "If you can read this, the delivery transport works.\n"
-        ),
-        recipients=[recipient],
-        html=(
-            "<p>This is a test notification from MailGuardian.</p>"
-            "<p>If you can read this, the delivery transport works.</p>"
-        ),
-    )

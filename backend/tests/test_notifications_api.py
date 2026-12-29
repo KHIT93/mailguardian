@@ -120,7 +120,7 @@ def test_test_send_delivers_and_is_audited(
         "recipient": "alice@example.org",
     }
     assert seen["recipients"] == ["alice@example.org"]
-    assert seen["subject"] == "MailGuardian test notification"
+    assert seen["subject"] == "MailGuardian: test message"
 
     audit = client.get(
         "/api/v1/audit-log", params={"action": "notification.test"}, headers=auth_headers(token)

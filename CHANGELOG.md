@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Notification templates and sender identity (#263): every catalogue
+  class renders subject, plain text and HTML from one shared layout in
+  `services/notification_templates.py` — versioned per class so the
+  outbox (#264) can tie a sent row to the wording that produced it.
+  Producers (#265–#269) pass a typed context; the renderers own the
+  layout, boilerplate and links, in the console's verdict language
+  (#251) and reusing the signal prose (#239) where a message is cited.
+  Styling is inline CSS in the console's palette with no remote
+  images, web fonts or tracking pixels; links are built only from the
+  new `MG_NOTIFY_CONSOLE_URL` and static console paths (no tokenized
+  links, nothing a previewer's link-follow can trip over), point
+  straight at their target and survive the sign-in redirect; hostile
+  sender and subject text is escaped into HTML, collapsed in subject
+  headers and never turned into a link. The test send
+  (`mgctl notify test` / `POST /notifications/test`) now renders
+  through the same layout, with operator overrides keeping the two
+  bodies in agreement.
 - The notification catalogue and opt-in policy (#261): the six classes
   of mail MailGuardian may send about itself, defined once in
   `services/notification_defs.py` and read from there by the docs

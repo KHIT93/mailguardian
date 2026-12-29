@@ -30,7 +30,6 @@ from mailguardian.services.outbound import (
     SmtpTransport,
     WebhookTransport,
     build_mime,
-    build_test_message,
 )
 
 
@@ -398,13 +397,3 @@ def test_send_notification_refuses_an_unavailable_transport() -> None:
     settings = make_settings(notify_transport="smtp")
     with pytest.raises(OutboundError, match="MG_NOTIFY_SMTP_HOST"):
         asyncio.run(outbound.send_notification(settings, make_message()))
-
-
-def test_build_test_message_uses_overrides() -> None:
-    message = build_test_message(
-        "alice@example.org", subject="Ping", text="Are you there?"
-    )
-    assert message.subject == "Ping"
-    assert message.text == "Are you there?"
-    assert message.recipients == ["alice@example.org"]
-    assert message.html is not None
