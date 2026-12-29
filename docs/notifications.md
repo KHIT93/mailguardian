@@ -33,7 +33,14 @@ exist, but nothing sends.
 - **Security notices are always on.** There is no switch, on purpose:
   a user whose password or passkey changed must hear about it, and a
   lockout must be visible. Switching off a monitoring alert never
-  silences them.
+  silences them. The account-change notice
+  ([#265](https://github.com/KHIT93/mailguardian/issues/265)) is live:
+  every password, TOTP, passkey or recovery-code change — self-service
+  or performed by an administrator — records the request's IP and
+  user-agent in the audit log, derives a friendly browser label
+  locally, and queues the notice through the outbox. An unrecognized
+  user-agent is shown verbatim: an API client's name in a
+  security notice is exactly what the reader should see.
 - **Monitoring mail is toggleable** and defaults on (`system.alert`,
   `node.offline`) — operators who configured a transport want to know
   when mail is at risk. Each toggle is one `MG_NOTIFY_*` setting, and

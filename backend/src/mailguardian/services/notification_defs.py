@@ -62,7 +62,9 @@ CATALOGUE: tuple[NotificationClass, ...] = (
         ),
         recipient="The affected user",
         policy="always-on",
-        # Lands with #265 (request context on account changes).
+        # Live (#265): the account-security endpoints record request
+        # context and queue the notice through the outbox (#264).
+        implemented=True,
     ),
     NotificationClass(
         key="security.signin_alert",
