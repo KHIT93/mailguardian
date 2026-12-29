@@ -786,6 +786,49 @@ def test_notify_classes_lists_the_catalogue(
     assert "MG_NOTIFY_DIGEST_ENABLED" in human.output
 
 
+def test_notify_log_lists_the_delivery_log(
+    client: TestClient,
+    run_cli: CliRunner,
+    run_db: Any,
+    tmp_path: Path,
+) -> None:
+    from datetime import UTC, datetime
+
+    from mailguardian.config import Settings
+    from mailguardian.services import outbox as outbox_service
+    from mailguardian.services.notification_templates import AccountChangeContext
+
+    async def _seed(db: Any) -> object:
+        return await outbox_service.enqueue(
+            db,
+            Settings(_env_file=None, notify_from="MailGuardian <mg@example.org>"),
+            notification_class="security.account_change",
+            context=AccountChangeContext(
+                summary="Your password was changed",
+                when=datetime(2026, 12, 29, 14, 3, tzinfo=UTC),
+            ),
+            recipients=["alice@example.org"],
+        )
+
+    write_profile(tmp_path / "cli.toml", bootstrap(client)["token"])
+    rows = run_db(_seed)
+    assert len(rows) == 1
+
+    entries = invoke_json(run_cli, "notify", "log")
+    assert len(entries) == 1
+    assert entries[0]["notification_class"] == "security.account_change"
+    assert entries[0]["recipient"] == "alice@example.org"
+    assert entries[0]["status"] == "pending"
+
+    filtered = invoke_json(run_cli, "notify", "log", "--status", "sent")
+    assert filtered == []
+
+    human = run_cli.invoke(cli_app, ["notify", "log"])
+    assert human.exit_code == 0, human.output
+    assert "Notification delivery log" in human.output
+    assert "alice@example.org" in human.output
+
+
 def test_notify_test_reports_transport_failures(
     client: TestClient,
     run_cli: CliRunner,

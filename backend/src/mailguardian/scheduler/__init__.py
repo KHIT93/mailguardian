@@ -2,8 +2,8 @@
 
 Handlers register under a name; ``SchedulerTask`` rows schedule them. The
 runner loop is started by the app lifespan when ``MG_SCHEDULER_ENABLED``
-is true. Phase 1's ingestion jobs and Phase 3's ``signals.run`` state
-maintenance run here.
+is true. Phase 1's ingestion jobs, Phase 3's ``signals.run`` state
+maintenance and Phase 4's ``notifications.drain`` outbox job run here.
 
 A handler may return a dict, which is persisted as the task's new
 payload — that is how stateful jobs (log offsets) survive restarts.
@@ -31,7 +31,7 @@ from mailguardian.models import (
 from mailguardian.parsers.postfix import parse_postfix_line
 from mailguardian.parsers.rspamd import parse_rspamd_line
 from mailguardian.runtime import CoreContainer
-from mailguardian.services import policy, signals
+from mailguardian.services import outbox, policy, signals
 from mailguardian.utils import utcnow
 
 logger = logging.getLogger(__name__)
@@ -88,6 +88,9 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
     """Create the built-in tasks when their configuration is present."""
     settings = get_settings()
     await ensure_task(session, "sessions.cleanup", interval_seconds=3600)
+    # The outbox drain is unconditional: security notices are
+    # always-on (#261), so their queue must always be moving (#264).
+    await ensure_task(session, "notifications.drain", interval_seconds=30)
     if settings.policy_sync_enabled:
         await ensure_task(
             session,
@@ -214,6 +217,19 @@ async def geoip_update(
     service = await CoreContainer.geoip_service()
     path = await service.download()
     return {**payload, "last_download": utcnow().isoformat(), "db_path": str(path)}
+
+
+@register("notifications.drain")
+async def notifications_drain(
+    session: AsyncSession, _payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Send due pending notifications through the transport (#264).
+
+    Retries with backoff, rate-limited per run, deduped so an outage
+    recovers with one current notice instead of the backlog. The
+    summary is persisted as the task payload.
+    """
+    return {"last_summary": await outbox.drain(session, get_settings())}
 
 
 @register("signals.run")

@@ -1005,6 +1005,62 @@ export type NodeRead = {
 };
 
 /**
+ * NotificationAttemptRead
+ *
+ * One row of the delivery log (#264): what, to whom, and how it went.
+ */
+export type NotificationAttemptRead = {
+    /**
+     * Uuid
+     */
+    uuid: string;
+    /**
+     * Notification Class
+     */
+    notification_class: string;
+    /**
+     * Template Version
+     */
+    template_version: number;
+    /**
+     * Recipient
+     */
+    recipient: string;
+    /**
+     * Subject
+     */
+    subject: string;
+    /**
+     * Status
+     */
+    status: 'pending' | 'sent' | 'failed' | 'superseded';
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Last Error
+     */
+    last_error?: string | null;
+    /**
+     * Dedupe Key
+     */
+    dedupe_key?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Sent At
+     */
+    sent_at?: string | null;
+    /**
+     * Next Attempt At
+     */
+    next_attempt_at?: string | null;
+};
+
+/**
  * NotificationClassRead
  *
  * One catalogue entry: what it is, who gets it, and its policy.
@@ -3275,6 +3331,54 @@ export type GetNodeApiV1NodesNodeUuidGetResponses = {
 };
 
 export type GetNodeApiV1NodesNodeUuidGetResponse = GetNodeApiV1NodesNodeUuidGetResponses[keyof GetNodeApiV1NodesNodeUuidGetResponses];
+
+export type ListNotificationLogApiV1NotificationsLogGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Notification Class
+         */
+        notification_class?: string | null;
+        /**
+         * Recipient
+         */
+        recipient?: string | null;
+        /**
+         * Attempt Status
+         */
+        attempt_status?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/v1/notifications/log';
+};
+
+export type ListNotificationLogApiV1NotificationsLogGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListNotificationLogApiV1NotificationsLogGetError = ListNotificationLogApiV1NotificationsLogGetErrors[keyof ListNotificationLogApiV1NotificationsLogGetErrors];
+
+export type ListNotificationLogApiV1NotificationsLogGetResponses = {
+    /**
+     * Response List Notification Log Api V1 Notifications Log Get
+     *
+     * Successful Response
+     */
+    200: Array<NotificationAttemptRead>;
+};
+
+export type ListNotificationLogApiV1NotificationsLogGetResponse = ListNotificationLogApiV1NotificationsLogGetResponses[keyof ListNotificationLogApiV1NotificationsLogGetResponses];
 
 export type ListNotificationClassesApiV1NotificationsClassesGetData = {
     body?: never;

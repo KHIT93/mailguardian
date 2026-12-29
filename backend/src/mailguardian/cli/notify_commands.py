@@ -1,12 +1,14 @@
-"""Notification commands: the catalogue, transport discovery and the
-test send (#261, #262)."""
+"""Notification commands: the catalogue, transport discovery, the test
+send and the delivery log (#261, #262, #264)."""
+
+from typing import Any
 
 import typer
 
 from mailguardian.cli import output
 from mailguardian.cli.client import handle_errors, open_client
 
-notify_app = typer.Typer(help="Inspect the notification catalogue and test delivery")
+notify_app = typer.Typer(help="Inspect notifications and test delivery")
 
 
 @notify_app.command("classes")
@@ -36,6 +38,58 @@ def classes() -> None:
             "[dim]* planned — the toggle exists but nothing sends until the "
             "producer lands (#240, #265–#269).[/dim]"
         )
+
+
+@notify_app.command("log")
+@handle_errors
+def log(
+    notification_class: str = typer.Option(
+        None, "--class", help="Filter by catalogue class key"
+    ),
+    recipient: str = typer.Option(None, "--recipient", help="Filter by recipient"),
+    status: str = typer.Option(
+        None,
+        "--status",
+        help="Filter by status: pending, sent, failed, superseded",
+    ),
+    limit: int = typer.Option(50, "--limit", min=1, max=200),
+    offset: int = typer.Option(0, "--offset", min=0),
+) -> None:
+    """Browse the notification delivery log, newest first."""
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if notification_class is not None:
+        params["notification_class"] = notification_class
+    if recipient is not None:
+        params["recipient"] = recipient
+    if status is not None:
+        params["attempt_status"] = status
+    with open_client() as client:
+        data = client.get("/notifications/log", params=params)
+
+    def _when(item: dict[str, Any]) -> str:
+        # The moment that matters for the status: sent, next retry, or
+        # queued. Short form; full timestamps ride in --json.
+        stamp = item.get("sent_at") or item.get("next_attempt_at") or item["created_at"]
+        return stamp[5:16].replace("T", " ")
+
+    # Subject rides in --json and the console page; five columns keep
+    # the table inside a standard terminal.
+    output.print_table(
+        "Notification delivery log",
+        ["Class", "Recipient", "Status", "When", "Error"],
+        [
+            (
+                item["notification_class"],
+                item["recipient"],
+                item["status"],
+                _when(item),
+                item.get("last_error") or "—",
+            )
+            for item in data
+        ],
+        json_data=data,
+        empty="No notifications match the filters.",
+    )
 
 
 @notify_app.command("transports")
