@@ -140,6 +140,16 @@ const headersOpen = ref(false)
       and it was {{ verdictLabel(message.verdict).toLowerCase() }}.
     </p>
 
+    <!-- Retention (#268): how long this held message has left. -->
+    <p
+      v-if="message.expires_at"
+      class="text-sm text-muted flex items-center gap-1.5 -mt-3"
+    >
+      <UIcon name="i-lucide-timer" class="size-4 text-warning shrink-0" />
+      Held until {{ new Date(message.expires_at).toLocaleString() }} — after that,
+      quarantine retention deletes it.
+    </p>
+
     <!-- Actions -->
     <div class="flex flex-wrap gap-2">
       <UButton

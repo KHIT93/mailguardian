@@ -25,6 +25,9 @@ export interface MessageRead {
   stored: boolean
   // Sender geography (#235): null unless local GeoIP is enabled
   client_country?: string | null
+  // When this held message leaves quarantine (#268): created_at plus
+  // the domain's effective retention; null when not held or kept forever.
+  expires_at?: string | null
 }
 
 export interface MessageHeaderRead {

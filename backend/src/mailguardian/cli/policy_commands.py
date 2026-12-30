@@ -184,6 +184,14 @@ def set_policy(
     add_header_score: float | None = typer.Option(None, "--add-header-score"),
     quarantine_score: float | None = typer.Option(None, "--quarantine-score"),
     greylist_score: float | None = typer.Option(None, "--greylist-score"),
+    quarantine_retention_days: int | None = typer.Option(
+        None,
+        "--quarantine-retention-days",
+        min=0,
+        max=3650,
+        help="Days held mail survives quarantine for this domain; "
+        "0 keeps it forever, omitted inherits the global retention (#268)",
+    ),
     symbol: list[str] = typer.Option(
         [], "--symbol", help="Symbol weight override NAME=WEIGHT; repeatable"
     ),
@@ -194,6 +202,7 @@ def set_policy(
         "add_header_score": add_header_score,
         "quarantine_score": quarantine_score,
         "greylist_score": greylist_score,
+        "quarantine_retention_days": quarantine_retention_days,
         "symbol_scores": _parse_symbol_scores(symbol),
     }
     with open_client() as client:

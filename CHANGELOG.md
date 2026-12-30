@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Quarantine retention and cleanup (#268): held mail past retention is
+  deleted — unreleased quarantined messages only, never released or
+  delivered ones — together with their child records and stored EML
+  files by the `quarantine.cleanup` scheduler job (hourly,
+  `MG_QUARANTINE_CLEANUP_INTERVAL_SECONDS`), with exactly one
+  `quarantine.cleanup` audit entry summarising each run. Retention is
+  days, resolved per message — a domain's policy override
+  (`quarantine_retention_days` on DomainPolicy, via the domain-policies
+  API or `mgctl policies set --quarantine-retention-days`) wins over
+  the instance's global value (the versioned instance configuration,
+  safe default 7 days, v1→v2 upgrade step fills it; read or set with
+  `mgctl quarantine-retention`). Both live in the database, so changes
+  apply to the next run without a restart; 0 keeps held mail forever.
+  The countdown surfaces everywhere the mail is: `expires_at` on
+  message list and detail responses, the quarantine list's "N days
+  left" hint, and a "held until" line on the message detail — ready for
+  the digest (#269) to carry per item.
 - The system alert state engine (#267): the dashboard's probes gain
   memory. The `system.checks` scheduler job probes Postfix, Rspamd,
   Redis and ClamAV services, queue depth and oldest-entry age, disk

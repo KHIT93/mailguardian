@@ -31,7 +31,14 @@ from mailguardian.models import (
 from mailguardian.parsers.postfix import parse_postfix_line
 from mailguardian.parsers.rspamd import parse_rspamd_line
 from mailguardian.runtime import CoreContainer
-from mailguardian.services import alert_engine, outbound, outbox, policy, signals
+from mailguardian.services import (
+    alert_engine,
+    outbound,
+    outbox,
+    policy,
+    retention,
+    signals,
+)
 from mailguardian.services.notification_templates import build_outbound_message
 from mailguardian.utils import utcnow
 
@@ -98,6 +105,12 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
         session,
         "system.checks",
         interval_seconds=settings.notify_alert_interval_seconds,
+    )
+    # Held mail past retention goes, records and files together (#268).
+    await ensure_task(
+        session,
+        "quarantine.cleanup",
+        interval_seconds=settings.quarantine_cleanup_interval_seconds,
     )
     if settings.policy_sync_enabled:
         await ensure_task(
@@ -307,6 +320,22 @@ async def system_checks(
         await controller.aclose()
         await redis.aclose()
     return {**payload, "last_summary": summary}
+
+
+@register("quarantine.cleanup")
+async def quarantine_cleanup(
+    session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Delete held messages past retention (#268).
+
+    Unreleased quarantined messages only — released and delivered mail
+    is never touched — with their child records and stored files, and
+    one audit entry per run. The summary is persisted as the payload.
+    """
+    return {
+        **payload,
+        "last_summary": await retention.cleanup_expired(session, get_settings()),
+    }
 
 
 @register("signals.run")

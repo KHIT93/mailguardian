@@ -16,21 +16,32 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from mailguardian.models import InstanceConfig
 
 CONFIG_ROW_ID = 1
-CURRENT_CONFIG_VERSION = 1
+CURRENT_CONFIG_VERSION = 2
 
 # The conservative first-run baseline: the additive Signal Engine on,
 # everything that reaches outside the box (GeoIP download, outbound
-# relaying) off until an operator explicitly enables it.
+# relaying) off until an operator explicitly enables it. Quarantine
+# retention (#268) is the one knob with teeth: held mail the operator
+# has not looked at is deleted after a week.
 SAFE_DEFAULTS: dict[str, Any] = {
     "signals_enabled": True,
     "geoip_enabled": False,
     "outbound_enabled": False,
+    "quarantine_retention_days": 7,
 }
 
 # {from_version: step} — each step transforms ``values`` into the next
 # version's shape. Version 1 is the initial shape, so there is no step
 # before it yet; future releases append entries here.
-CONFIG_UPGRADE_STEPS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
+CONFIG_UPGRADE_STEPS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    # v1 → v2 (#268): the document gains quarantine retention. The
+    # default fill in ``upgrade_payload`` would cover it; the step
+    # keeps the version trail honest for installs that inspect it.
+    1: lambda values: {
+        **values,
+        "quarantine_retention_days": values.get("quarantine_retention_days", 7),
+    },
+}
 
 
 def upgrade_payload(version: int, values: dict[str, Any] | None) -> tuple[int, dict[str, Any]]:

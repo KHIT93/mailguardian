@@ -97,4 +97,12 @@ rather than taking `--json`):
 | `mgctl upgrade` | Migrate the database and advance versioned instance config |
 | `mgctl policy-sync` | Re-render Redis policy maps from the database |
 | `mgctl geoip-update` | Fetch the GeoLite2 Country database now |
+| `mgctl quarantine-retention [DAYS]` | Show or set the global quarantine retention (#268); writes the live configuration, applied without a restart |
 | `mgctl seed-demo` | Seed demo traffic (development databases only) |
+
+`mgctl quarantine-retention` shows the days a held message survives
+quarantine (0 keeps held mail forever) when called without arguments,
+and writes the global value into the instance configuration otherwise
+— the next cleanup run and every list rendering pick it up without a
+restart. A domain overrides the global value on its domain policy:
+`mgctl policies set example.org --quarantine-retention-days 14`.

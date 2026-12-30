@@ -30,6 +30,9 @@ class DomainPolicy(SQLModel, table=True):
     add_header_score: float | None = None
     quarantine_score: float | None = None
     greylist_score: float | None = None
+    # Quarantine retention override in days (#268); None inherits the
+    # instance's global retention. 0 keeps held mail forever.
+    quarantine_retention_days: int | None = None
     # Symbol weight overrides applied for this domain: {symbol: weight}.
     symbol_scores: dict[str, float] = Field(default_factory=dict, sa_type=JSON)
     updated_at: datetime = Field(

@@ -9,7 +9,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 # MessageRead fields the model does not carry; the routes fill them.
-_ROUTE_FILLED_FIELDS = ("stored", "client_country")
+_ROUTE_FILLED_FIELDS = ("stored", "client_country", "expires_at")
 
 
 class MessageRead(BaseModel):
@@ -45,6 +45,10 @@ class MessageRead(BaseModel):
     # Sender geography (#235): filled by the route from the local GeoIP
     # database; None whenever the feature is off or the IP is unknown.
     client_country: str | None = None
+    # When this held message leaves quarantine (#268): created_at plus
+    # the domain's effective retention. None for anything not held
+    # (released, delivered) or kept forever (retention 0).
+    expires_at: datetime | None = None
 
     @classmethod
     def from_message(cls, message) -> "MessageRead":  # noqa: ANN001

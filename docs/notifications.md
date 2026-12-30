@@ -229,6 +229,28 @@ each check keeps persistent state (`system_alert_states`):
 
 Node-offline alerts follow the multi-node work (#240).
 
+## Quarantine retention
+
+Held mail the operator has not looked at cannot live forever. The
+`quarantine.cleanup` scheduler job deletes **unreleased quarantined
+messages** past their retention — records, stored EML files and all —
+and writes one audit entry (`quarantine.cleanup`) per run summarising
+what went. Released and delivered messages are never touched; a
+retention of 0 keeps held mail forever.
+
+Retention is resolved per message and lives entirely in the database,
+so changes apply to the next run without a restart:
+
+- the **domain's policy** (`mgctl policies set example.org
+  --quarantine-retention-days 14`, or the domain-policies API) wins;
+- otherwise the **instance's global value** applies — the setup
+  wizard's safe default is 7 days, changed with
+  `mgctl quarantine-retention <days>`.
+
+The countdown is visible everywhere the mail is: the quarantine list
+and the message detail show when a held message is deleted, and the
+digest (#269) carries it per item.
+
 ## Choosing a transport
 
 `MG_NOTIFY_TRANSPORT` selects one of four delivery paths:
