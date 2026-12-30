@@ -282,6 +282,10 @@ export type DomainPolicyRead = {
      */
     greylist_score: number | null;
     /**
+     * Quarantine Retention Days
+     */
+    quarantine_retention_days: number | null;
+    /**
      * Symbol Scores
      */
     symbol_scores: {
@@ -321,6 +325,10 @@ export type DomainPolicyUpsert = {
     symbol_scores?: {
         [key: string]: number;
     };
+    /**
+     * Quarantine Retention Days
+     */
+    quarantine_retention_days?: number | null;
 };
 
 /**
@@ -833,6 +841,10 @@ export type MessageRead = {
      * Client Country
      */
     client_country?: string | null;
+    /**
+     * Expires At
+     */
+    expires_at?: string | null;
 };
 
 /**

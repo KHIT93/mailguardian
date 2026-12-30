@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class DomainPolicyUpsert(BaseModel):
@@ -14,6 +14,9 @@ class DomainPolicyUpsert(BaseModel):
     quarantine_score: float | None = None
     greylist_score: float | None = None
     symbol_scores: dict[str, float] = {}
+    # Quarantine retention override in days (#268); None inherits the
+    # global retention. 0 keeps held mail forever.
+    quarantine_retention_days: int | None = Field(default=None, ge=0, le=3650)
 
     @field_validator("symbol_scores")
     @classmethod
@@ -36,5 +39,6 @@ class DomainPolicyRead(BaseModel):
     add_header_score: float | None
     quarantine_score: float | None
     greylist_score: float | None
+    quarantine_retention_days: int | None
     symbol_scores: dict[str, float]
     updated_at: datetime

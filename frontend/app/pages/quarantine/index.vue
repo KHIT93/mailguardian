@@ -200,6 +200,16 @@ const columns = [
 function fmtDate(value: string) {
   return new Date(value).toLocaleString()
 }
+
+// How long a held message has left under retention (#268), in plain
+// words; nothing when it is not held or kept forever.
+function timeLeft(expiresAt?: string | null) {
+  if (!expiresAt) return null
+  const hours = (new Date(expiresAt).getTime() - Date.now()) / 3_600_000
+  if (hours < 1) return 'under an hour left'
+  if (hours < 48) return `${Math.round(hours / 24)} day${Math.round(hours / 24) === 1 ? '' : 's'} left`
+  return `${Math.round(hours / 24)} days left`
+}
 </script>
 
 <template>
@@ -290,6 +300,13 @@ function fmtDate(value: string) {
               {{ dayOf[row.original.uuid] }}
             </span>
             <span class="text-muted">{{ fmtDate(row.original.received_at) }}</span>
+            <span
+              v-if="timeLeft(row.original.expires_at)"
+              class="block text-[11px] text-warning"
+              :title="`Deleted ${new Date(row.original.expires_at!).toLocaleString()} — quarantine retention`"
+            >
+              {{ timeLeft(row.original.expires_at) }}
+            </span>
           </div>
         </template>
 

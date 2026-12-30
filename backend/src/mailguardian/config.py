@@ -208,6 +208,12 @@ class Settings(BaseSettings):
     # database the alert is about is down. Webhook is the intended
     # value; unset means critical alerts ride the outbox like the rest.
     notify_critical_transport: Literal["local", "smtp", "sendgrid", "webhook"] | None = None
+    # Quarantine retention & cleanup (#268): the quarantine.cleanup job
+    # runs on this cadence, deleting held messages past retention
+    # (global value in the instance configuration, per-domain override
+    # on the domain policy; 0 keeps held mail forever). Both live in
+    # the database, so changes apply without a restart.
+    quarantine_cleanup_interval_seconds: int = 3600
 
     # Scheduler
     scheduler_enabled: bool = True

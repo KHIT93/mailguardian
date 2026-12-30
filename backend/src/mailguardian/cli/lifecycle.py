@@ -11,7 +11,7 @@ from that_depends import container_context
 from mailguardian.models import User
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_password
-from mailguardian.services import instance_config, policy, seed
+from mailguardian.services import instance_config, policy, retention, seed
 from mailguardian.services.seed import DEMO_PASSWORD
 
 
@@ -87,6 +87,42 @@ def register(root: typer.Typer) -> None:
                 service = await CoreContainer.geoip_service()
                 path = await service.download()
             typer.echo(f"GeoIP database saved to {path}")
+
+        asyncio.run(_run())
+
+    @root.command("quarantine-retention")
+    def quarantine_retention(
+        days: int = typer.Argument(
+            None,
+            help="Days a held message survives quarantine; 0 keeps it forever. "
+            "Omit to show the current retention.",
+        ),
+    ) -> None:
+        """Show or set the global quarantine retention (#268).
+
+        Writes the live instance configuration — the next cleanup run
+        and every list rendering pick it up without a restart. A
+        domain can override this on its domain policy.
+        """
+
+        async def _run() -> None:
+            async with container_context(CoreContainer):
+                session = await CoreContainer.db_session()
+                if days is None:
+                    current = await retention.global_retention_days(session)
+                    typer.echo(
+                        f"Held messages are deleted after {current} day(s); "
+                        "per-domain policies may override this. "
+                        "0 means forever."
+                    )
+                    return
+                if days < 0:
+                    raise typer.BadParameter("Retention cannot be negative")
+                await retention.set_global_retention_days(session, days)
+                typer.echo(
+                    f"Quarantine retention set to {days} day(s); "
+                    "the next cleanup run applies it — no restart needed."
+                )
 
         asyncio.run(_run())
 

@@ -47,7 +47,7 @@ from mailguardian.schemas.message import (
     MessageSignalRead,
     MessageTransportRead,
 )
-from mailguardian.services import delivery, ingestion, signals
+from mailguardian.services import delivery, ingestion, retention, signals
 from mailguardian.utils import utcnow
 
 router = APIRouter(prefix="/messages", tags=["messages"])
@@ -210,8 +210,13 @@ async def list_messages(
 
     total = (await session.exec(count_query)).one()
     messages = (await session.exec(query.offset(offset).limit(limit))).all()
+    items = [_with_country(geoip, MessageRead.from_message(m)) for m in messages]
+    # How long each held message has left, under the live retention (#268).
+    expiries = await retention.expires_at_for(session, list(messages))
+    for read, message in zip(items, messages, strict=True):
+        read.expires_at = expiries.get(message.id)
     return MessagePage(
-        items=[_with_country(geoip, MessageRead.from_message(m)) for m in messages],
+        items=items,
         total=int(total),
         limit=limit,
         offset=offset,
@@ -266,8 +271,11 @@ async def get_message(
             .order_by(MessageSignal.evaluated_at, MessageSignal.name)
         )
     ).all()
+    read = _with_country(geoip, MessageRead.from_message(message))
+    expiry = await retention.expires_at_for(session, [message])
+    read.expires_at = expiry.get(message.id)
     return MessageDetail(
-        message=_with_country(geoip, MessageRead.from_message(message)),
+        message=read,
         headers=[MessageHeaderRead.model_validate(h) for h in headers],
         relay_path=relay_path,
         originating_ip=originating_ip,

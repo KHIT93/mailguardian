@@ -829,6 +829,34 @@ def test_notify_log_lists_the_delivery_log(
     assert "alice@example.org" in human.output
 
 
+def test_policies_set_quarantine_retention(
+    client: TestClient,
+    run_cli: CliRunner,
+    tmp_path: Path,
+) -> None:
+    token = bootstrap(client)["token"]
+    write_profile(tmp_path / "cli.toml", token)
+    created = client.post(
+        "/api/v1/domains", json={"name": "retention.example"}, headers=auth_headers(token)
+    )
+    assert created.status_code == 201, created.text
+
+    policy = invoke_json(
+        run_cli,
+        "policies",
+        "set",
+        "retention.example",
+        "--quarantine-retention-days",
+        "14",
+    )
+    assert policy["quarantine_retention_days"] == 14
+
+    cleared = invoke_json(
+        run_cli, "policies", "set", "retention.example", "--reject-score", "9"
+    )
+    assert cleared["quarantine_retention_days"] is None
+
+
 def test_notify_alerts_ack_and_snooze(
     client: TestClient,
     run_cli: CliRunner,
@@ -876,7 +904,15 @@ def test_notify_test_reports_transport_failures(
 
 @pytest.mark.parametrize(
     "command",
-    ["create-admin", "db-upgrade", "upgrade", "policy-sync", "geoip-update", "seed-demo"],
+    [
+        "create-admin",
+        "db-upgrade",
+        "upgrade",
+        "policy-sync",
+        "geoip-update",
+        "quarantine-retention",
+        "seed-demo",
+    ],
 )
 def test_lifecycle_commands_keep_their_help(command: str) -> None:
     result = CliRunner().invoke(cli_app, [command, "--help"])
