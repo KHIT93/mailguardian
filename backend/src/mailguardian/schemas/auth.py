@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -63,6 +63,9 @@ class UpdateProfileRequest(BaseModel):
     name: str | None = None
     current_password: str | None = None
     new_password: str | None = Field(default=None, min_length=8, max_length=128)
+    # Digest preferences (#269): None keeps the current setting.
+    digest_frequency: Literal["daily", "weekly", "off"] | None = None
+    digest_metadata_level: Literal["full", "sender", "counts"] | None = None
 
 
 class TotpRegisterResponse(BaseModel):

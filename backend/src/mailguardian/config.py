@@ -214,6 +214,12 @@ class Settings(BaseSettings):
     # on the domain policy; 0 keeps held mail forever). Both live in
     # the database, so changes apply without a restart.
     quarantine_cleanup_interval_seconds: int = 3600
+    # The digest sweep (#269): how often the quarantine.digest job
+    # looks for due digests. A user's digest is due when their period
+    # (daily or weekly, resolved from their preference, their domain's
+    # override or the instance default — all in the database) has
+    # elapsed; nothing sends while MG_NOTIFY_DIGEST_ENABLED is off.
+    notify_digest_interval_seconds: int = 3600
 
     # Scheduler
     scheduler_enabled: bool = True

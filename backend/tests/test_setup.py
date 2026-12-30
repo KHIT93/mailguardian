@@ -95,6 +95,7 @@ def test_setup_complete_persists_versioned_config(
         "geoip_enabled": False,
         "outbound_enabled": True,
         "quarantine_retention_days": 7,
+        "digest_frequency": "daily",
     }
     assert actions == ["setup.complete"]
 
@@ -150,7 +151,9 @@ def test_upgrade_config_fills_missing_defaults(
         "signals_enabled": False,
         "geoip_enabled": False,
         "outbound_enabled": True,
-        # The v1 → v2 step (#268) fills quarantine retention without
-        # touching the operator's existing choices.
+        # The v1 → v2 (#268) and v2 → v3 (#269) steps fill quarantine
+        # retention and the digest's default frequency without touching
+        # the operator's existing choices.
         "quarantine_retention_days": 7,
+        "digest_frequency": "daily",
     }

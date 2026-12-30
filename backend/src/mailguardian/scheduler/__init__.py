@@ -33,6 +33,7 @@ from mailguardian.parsers.rspamd import parse_rspamd_line
 from mailguardian.runtime import CoreContainer
 from mailguardian.services import (
     alert_engine,
+    digest,
     outbound,
     outbox,
     policy,
@@ -111,6 +112,12 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
         session,
         "quarantine.cleanup",
         interval_seconds=settings.quarantine_cleanup_interval_seconds,
+    )
+    # The digest sweep is cheap when the class is off (#269).
+    await ensure_task(
+        session,
+        "quarantine.digest",
+        interval_seconds=settings.notify_digest_interval_seconds,
     )
     if settings.policy_sync_enabled:
         await ensure_task(
@@ -336,6 +343,19 @@ async def quarantine_cleanup(
         **payload,
         "last_summary": await retention.cleanup_expired(session, get_settings()),
     }
+
+
+@register("quarantine.digest")
+async def quarantine_digest(
+    session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Send every due quarantine digest (#269).
+
+    Per-user frequency resolved live from the database, only when
+    something new was held — no empty digests. The summary is
+    persisted as the task payload.
+    """
+    return {**payload, "last_summary": await digest.run_digests(session, get_settings())}
 
 
 @register("signals.run")

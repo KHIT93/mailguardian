@@ -33,6 +33,9 @@ class DomainPolicy(SQLModel, table=True):
     # Quarantine retention override in days (#268); None inherits the
     # instance's global retention. 0 keeps held mail forever.
     quarantine_retention_days: int | None = None
+    # Digest frequency override for this domain's users (#269):
+    # "daily" | "weekly" | "off"; None inherits the instance default.
+    digest_frequency: str | None = None
     # Symbol weight overrides applied for this domain: {symbol: weight}.
     symbol_scores: dict[str, float] = Field(default_factory=dict, sa_type=JSON)
     updated_at: datetime = Field(

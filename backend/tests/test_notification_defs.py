@@ -114,10 +114,11 @@ def test_what_is_implemented_today() -> None:
             "security.account_change",
             "security.signin_alert",
             "system.alert",
+            "quarantine.digest",
         ):
             assert notification_class.implemented is True
         else:
-            # The senders land with #240, #268–#269; until then a
+            # Only node.offline remains, waiting on #240; until then a
             # toggle exists but nothing sends.
             assert notification_class.implemented is False
     # The manual class stays manual.

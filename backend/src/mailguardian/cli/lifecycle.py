@@ -11,7 +11,7 @@ from that_depends import container_context
 from mailguardian.models import User
 from mailguardian.runtime import CoreContainer
 from mailguardian.security import hash_password
-from mailguardian.services import instance_config, policy, retention, seed
+from mailguardian.services import digest, instance_config, policy, retention, seed
 from mailguardian.services.seed import DEMO_PASSWORD
 
 
@@ -122,6 +122,42 @@ def register(root: typer.Typer) -> None:
                 typer.echo(
                     f"Quarantine retention set to {days} day(s); "
                     "the next cleanup run applies it — no restart needed."
+                )
+
+        asyncio.run(_run())
+
+    @root.command("digest-frequency")
+    def digest_frequency(
+        frequency: str = typer.Argument(
+            None,
+            help="daily, weekly or off. Omit to show the current default.",
+        ),
+    ) -> None:
+        """Show or set the default quarantine digest frequency (#269).
+
+        Writes the live instance configuration — the next digest sweep
+        picks it up without a restart. Users choose their own on the
+        account page, and a domain can override this on its policy.
+        """
+
+        async def _run() -> None:
+            async with container_context(CoreContainer):
+                session = await CoreContainer.db_session()
+                if frequency is None:
+                    current = await digest.global_frequency(session)
+                    typer.echo(
+                        f"Default digest frequency: {current} "
+                        "(users may choose their own; domains may override)."
+                    )
+                    return
+                if frequency not in digest.FREQUENCIES:
+                    raise typer.BadParameter(
+                        "frequency must be daily, weekly or off"
+                    )
+                await digest.set_global_frequency(session, frequency)
+                typer.echo(
+                    f"Default digest frequency set to {frequency}; "
+                    "the next sweep applies it — no restart needed."
                 )
 
         asyncio.run(_run())

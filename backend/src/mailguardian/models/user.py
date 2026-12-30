@@ -24,6 +24,11 @@ class User(SQLModel, table=True):
     is_active: bool = Field(default=True)
     totp_secret: str | None = None
     totp_enabled: bool = Field(default=False)
+    # Digest preferences (#269): frequency "daily" | "weekly" | "off",
+    # metadata level "full" | "sender" | "counts"; None inherits the
+    # domain's (or the instance's) frequency and the full detail level.
+    digest_frequency: str | None = None
+    digest_metadata_level: str | None = None
     created_at: datetime = Field(
         default_factory=utcnow,
         sa_type=DateTime(timezone=True),

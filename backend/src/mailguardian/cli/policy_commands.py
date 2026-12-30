@@ -192,6 +192,12 @@ def set_policy(
         help="Days held mail survives quarantine for this domain; "
         "0 keeps it forever, omitted inherits the global retention (#268)",
     ),
+    digest_frequency: str | None = typer.Option(
+        None,
+        "--digest-frequency",
+        help="Quarantine digest frequency for this domain's users: "
+        "daily, weekly or off; omitted inherits the global default (#269)",
+    ),
     symbol: list[str] = typer.Option(
         [], "--symbol", help="Symbol weight override NAME=WEIGHT; repeatable"
     ),
@@ -203,6 +209,7 @@ def set_policy(
         "quarantine_score": quarantine_score,
         "greylist_score": greylist_score,
         "quarantine_retention_days": quarantine_retention_days,
+        "digest_frequency": digest_frequency,
         "symbol_scores": _parse_symbol_scores(symbol),
     }
     with open_client() as client:

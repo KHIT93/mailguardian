@@ -7,6 +7,9 @@ export interface AuthUser {
   is_admin: boolean
   is_active: boolean
   totp_enabled: boolean
+  /** Digest preferences (#269): null inherits the effective default. */
+  digest_frequency?: 'daily' | 'weekly' | 'off' | null
+  digest_metadata_level?: 'full' | 'sender' | 'counts' | null
 }
 
 export interface AuthDomain {

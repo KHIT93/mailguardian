@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -17,6 +18,9 @@ class UserRead(BaseModel):
     is_admin: bool
     is_active: bool
     totp_enabled: bool
+    # Digest preferences (#269): None inherits the effective default.
+    digest_frequency: Literal["daily", "weekly", "off"] | None
+    digest_metadata_level: Literal["full", "sender", "counts"] | None
     created_at: datetime
     updated_at: datetime
 

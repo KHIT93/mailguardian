@@ -15,13 +15,15 @@ from datetime import timedelta
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlmodel import select
 
-from mailguardian.api.deps import AdminUserDep, SessionDep
+from mailguardian.api.deps import AdminUserDep, CurrentUserDep, SessionDep
 from mailguardian.audit import log_action
 from mailguardian.config import get_settings
-from mailguardian.models import NotificationAttempt, SystemAlertState
+from mailguardian.models import NotificationAttempt, SystemAlertState, User
 from mailguardian.schemas.notification import (
     AlertSnoozeRequest,
     AlertStateRead,
+    DigestTestRequest,
+    DigestTestResult,
     NotificationAttemptRead,
     NotificationClassRead,
     NotificationTestRequest,
@@ -30,6 +32,7 @@ from mailguardian.schemas.notification import (
 )
 from mailguardian.services import (
     alert_engine,
+    digest,
     notification_defs,
     notification_templates,
     outbound,
@@ -262,3 +265,59 @@ async def snooze_alert(
         detail={"minutes": payload.minutes},
     )
     await session.commit()
+
+
+@router.post("/digest/test")
+async def send_test_digest(
+    admin_or_user: CurrentUserDep,
+    session: SessionDep,
+    payload: DigestTestRequest | None = None,
+) -> DigestTestResult:
+    """Send one user's quarantine digest right now (#269).
+
+    The caller tests their own; an administrator may name any user.
+    The shape is the real one — the user's metadata level, their held
+    mail, the retention countdown — and the digest:test thread never
+    counts as their last digest, so a due one still comes.
+    """
+    settings = get_settings()
+    if not settings.notify_digest_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "digest_disabled",
+                "message": (
+                    "The quarantine digest is off: set "
+                    "MG_NOTIFY_DIGEST_ENABLED=true and reload the backend"
+                ),
+            },
+        )
+    target = admin_or_user
+    if payload is not None and payload.user_uuid is not None:
+        if not admin_or_user.is_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only administrators may test another user's digest",
+            )
+        target = (
+            await session.exec(
+                select(User).where(User.uuid == payload.user_uuid)
+            )
+        ).first()
+        if target is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+            )
+    attempts, held = await digest.send_test_digest(
+        session, settings, user=target
+    )
+    await log_action(
+        session,
+        action="notification.digest_test",
+        actor_id=admin_or_user.id,
+        target_type="user",
+        target_id=target.uuid,
+        detail={"recipient": target.email, "held": held},
+    )
+    await session.commit()
+    return DigestTestResult(recipient=target.email, held=held)

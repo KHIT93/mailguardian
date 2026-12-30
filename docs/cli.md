@@ -70,7 +70,7 @@ for confirmation; pass `--yes` / `-y` to skip it.
 | `transport list` | Full processing log |
 | `symbols list\|thresholds` | Rspamd symbols and metric thresholds |
 | `learn stats` | Bayes feedback statistics |
-| `notify classes\|transports\|test\|log\|alerts\|ack\|unack\|snooze` | Notifications: catalogue, transports, test send, delivery log, system alert states |
+| `notify classes\|transports\|test\|log\|alerts\|ack\|unack\|snooze\|digest-test` | Notifications: catalogue, transports, test send, delivery log, alert states, digest test |
 
 Domains can be given by name or UUID; users by email or UUID; tasks by
 name or UUID. `mgctl <group> --help` lists every option.
@@ -98,6 +98,7 @@ rather than taking `--json`):
 | `mgctl policy-sync` | Re-render Redis policy maps from the database |
 | `mgctl geoip-update` | Fetch the GeoLite2 Country database now |
 | `mgctl quarantine-retention [DAYS]` | Show or set the global quarantine retention (#268); writes the live configuration, applied without a restart |
+| `mgctl digest-frequency [daily\|weekly\|off]` | Show or set the default quarantine digest frequency (#269); live, no restart |
 | `mgctl seed-demo` | Seed demo traffic (development databases only) |
 
 `mgctl quarantine-retention` shows the days a held message survives
@@ -106,3 +107,11 @@ and writes the global value into the instance configuration otherwise
 — the next cleanup run and every list rendering pick it up without a
 restart. A domain overrides the global value on its domain policy:
 `mgctl policies set example.org --quarantine-retention-days 14`.
+
+`mgctl digest-frequency` is the same pattern for the quarantine
+digest's default frequency (`daily`, `weekly` or `off`): shown without
+arguments, written into the live configuration otherwise. Users
+choose their own on the Account page, a domain overrides on its
+policy (`mgctl policies set example.org --digest-frequency weekly`),
+and `mgctl notify digest-test <email>` renders one user's real digest
+right now.

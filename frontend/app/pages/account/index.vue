@@ -50,6 +50,59 @@ async function saveProfile() {
   }
 }
 
+// --- quarantine digest (#269) ----------------------------------------------
+const digestFrequency = ref('inherit')
+const digestMetadata = ref('full')
+watchEffect(() => {
+  if (user.value) {
+    digestFrequency.value = user.value.digest_frequency ?? 'inherit'
+    digestMetadata.value = user.value.digest_metadata_level ?? 'full'
+  }
+})
+const savingDigest = ref(false)
+
+async function saveDigest() {
+  savingDigest.value = true
+  try {
+    await apiFetch('/api/v1/auth/me', {
+      method: 'PATCH',
+      body: {
+        digest_frequency: digestFrequency.value === 'inherit' ? null : digestFrequency.value,
+        digest_metadata_level: digestMetadata.value,
+      },
+    })
+    await fetchMe()
+    toast.add({ title: 'Digest settings saved', color: 'success' })
+  } catch (error: unknown) {
+    const detail = (error as { data?: { detail?: string } })?.data?.detail
+    toast.add({ title: detail || 'Save failed', color: 'error' })
+  } finally {
+    savingDigest.value = false
+  }
+}
+
+const testingDigest = ref(false)
+
+async function testDigest() {
+  testingDigest.value = true
+  try {
+    const result = await apiFetch<{ recipient: string, held: number }>(
+      '/api/v1/notifications/digest/test',
+      { method: 'POST' },
+    )
+    toast.add({
+      title: `Test digest queued — ${result.held} held message${result.held === 1 ? '' : 's'}`,
+      color: 'success',
+    })
+  } catch (error: unknown) {
+    const detail = (error as { data?: { detail?: { message?: string } | string } })?.data?.detail
+    const message = typeof detail === 'string' ? detail : detail?.message
+    toast.add({ title: message || 'Test digest failed', color: 'error' })
+  } finally {
+    testingDigest.value = false
+  }
+}
+
 // --- password --------------------------------------------------------------
 const passwords = reactive({ current: '', next: '' })
 const savingPassword = ref(false)
@@ -344,6 +397,56 @@ function fmtDate(value: string | null) {
           <UButton :loading="savingProfile" icon="i-lucide-save" @click="saveProfile">
             Save profile
           </UButton>
+        </div>
+      </UCard>
+
+      <UCard>
+        <template #header>
+          <span class="font-semibold text-sm">Quarantine digest</span>
+        </template>
+        <div class="space-y-4">
+          <UFormField label="Frequency" hint="How often your held mail is mailed to you">
+            <USelect
+              v-model="digestFrequency"
+              :items="[
+                { label: 'Inherit the default', value: 'inherit' },
+                { label: 'Daily', value: 'daily' },
+                { label: 'Weekly', value: 'weekly' },
+                { label: 'Off', value: 'off' },
+              ]"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField label="Detail level" hint="How much of each message the digest shows">
+            <USelect
+              v-model="digestMetadata"
+              :items="[
+                { label: 'Full — sender and subject', value: 'full' },
+                { label: 'Senders only', value: 'sender' },
+                { label: 'Counts only', value: 'counts' },
+              ]"
+              class="w-full"
+            />
+          </UFormField>
+          <div class="flex flex-wrap gap-2">
+            <UButton :loading="savingDigest" icon="i-lucide-save" @click="saveDigest">
+              Save digest settings
+            </UButton>
+            <UButton
+              :loading="testingDigest"
+              variant="outline"
+              color="neutral"
+              icon="i-lucide-send"
+              @click="testDigest"
+            >
+              Send test digest
+            </UButton>
+          </div>
+          <p class="text-xs text-muted">
+            The digest sends only when an administrator has enabled it, and only when
+            something new was held. Links open the console — releasing a message always
+            asks you to sign in and confirm.
+          </p>
         </div>
       </UCard>
 

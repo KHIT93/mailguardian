@@ -40,6 +40,7 @@ def _read(policy: DomainPolicy, domain: Domain) -> DomainPolicyRead:
         quarantine_score=policy.quarantine_score,
         greylist_score=policy.greylist_score,
         quarantine_retention_days=policy.quarantine_retention_days,
+        digest_frequency=policy.digest_frequency,
         symbol_scores=policy.symbol_scores,
         updated_at=policy.updated_at,
     )
@@ -52,6 +53,7 @@ def _audit_detail(payload: DomainPolicyUpsert) -> dict:
         "quarantine_score": payload.quarantine_score,
         "greylist_score": payload.greylist_score,
         "quarantine_retention_days": payload.quarantine_retention_days,
+        "digest_frequency": payload.digest_frequency,
         "symbol_scores": payload.symbol_scores,
     }
 
@@ -111,6 +113,7 @@ async def upsert_policy(
     policy_row.quarantine_score = payload.quarantine_score
     policy_row.greylist_score = payload.greylist_score
     policy_row.quarantine_retention_days = payload.quarantine_retention_days
+    policy_row.digest_frequency = payload.digest_frequency
     policy_row.symbol_scores = payload.symbol_scores
     session.add(policy_row)
     await log_action(

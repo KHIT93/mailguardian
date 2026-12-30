@@ -203,6 +203,37 @@ export type CountryStats = {
 };
 
 /**
+ * DigestTestRequest
+ *
+ * Send one user's digest right now (#269).
+ *
+ * Omitted user_uuid tests the caller's own digest; an administrator
+ * may name any user.
+ */
+export type DigestTestRequest = {
+    /**
+     * User Uuid
+     */
+    user_uuid?: string | null;
+};
+
+/**
+ * DigestTestResult
+ *
+ * What the test digest rendered, and where it went.
+ */
+export type DigestTestResult = {
+    /**
+     * Recipient
+     */
+    recipient: string;
+    /**
+     * Held
+     */
+    held: number;
+};
+
+/**
  * DomainCreate
  *
  * Administrator creating a mail domain.
@@ -286,6 +317,10 @@ export type DomainPolicyRead = {
      */
     quarantine_retention_days: number | null;
     /**
+     * Digest Frequency
+     */
+    digest_frequency: string | null;
+    /**
      * Symbol Scores
      */
     symbol_scores: {
@@ -329,6 +364,10 @@ export type DomainPolicyUpsert = {
      * Quarantine Retention Days
      */
     quarantine_retention_days?: number | null;
+    /**
+     * Digest Frequency
+     */
+    digest_frequency?: 'daily' | 'weekly' | 'off' | null;
 };
 
 /**
@@ -1834,6 +1873,14 @@ export type UpdateProfileRequest = {
      * New Password
      */
     new_password?: string | null;
+    /**
+     * Digest Frequency
+     */
+    digest_frequency?: 'daily' | 'weekly' | 'off' | null;
+    /**
+     * Digest Metadata Level
+     */
+    digest_metadata_level?: 'full' | 'sender' | 'counts' | null;
 };
 
 /**
@@ -1910,6 +1957,14 @@ export type UserRead = {
      * Totp Enabled
      */
     totp_enabled: boolean;
+    /**
+     * Digest Frequency
+     */
+    digest_frequency: 'daily' | 'weekly' | 'off' | null;
+    /**
+     * Digest Metadata Level
+     */
+    digest_metadata_level: 'full' | 'sender' | 'counts' | null;
     /**
      * Created At
      */
@@ -3616,6 +3671,34 @@ export type SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponses = {
 };
 
 export type SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponse = SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponses[keyof SnoozeAlertApiV1NotificationsAlertsCheckSnoozePostResponses];
+
+export type SendTestDigestApiV1NotificationsDigestTestPostData = {
+    /**
+     * Payload
+     */
+    body?: DigestTestRequest | null;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications/digest/test';
+};
+
+export type SendTestDigestApiV1NotificationsDigestTestPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SendTestDigestApiV1NotificationsDigestTestPostError = SendTestDigestApiV1NotificationsDigestTestPostErrors[keyof SendTestDigestApiV1NotificationsDigestTestPostErrors];
+
+export type SendTestDigestApiV1NotificationsDigestTestPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: DigestTestResult;
+};
+
+export type SendTestDigestApiV1NotificationsDigestTestPostResponse = SendTestDigestApiV1NotificationsDigestTestPostResponses[keyof SendTestDigestApiV1NotificationsDigestTestPostResponses];
 
 export type ListTasksApiV1SchedulerGetData = {
     body?: never;

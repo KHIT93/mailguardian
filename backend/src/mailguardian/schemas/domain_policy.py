@@ -1,6 +1,7 @@
 """Domain Policy API schemas (GLOSSARY: Domain Policy, Threshold)."""
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -17,6 +18,9 @@ class DomainPolicyUpsert(BaseModel):
     # Quarantine retention override in days (#268); None inherits the
     # global retention. 0 keeps held mail forever.
     quarantine_retention_days: int | None = Field(default=None, ge=0, le=3650)
+    # Digest frequency override for this domain's users (#269):
+    # daily, weekly or off; None inherits the instance default.
+    digest_frequency: Literal["daily", "weekly", "off"] | None = None
 
     @field_validator("symbol_scores")
     @classmethod
@@ -40,5 +44,6 @@ class DomainPolicyRead(BaseModel):
     quarantine_score: float | None
     greylist_score: float | None
     quarantine_retention_days: int | None
+    digest_frequency: str | None
     symbol_scores: dict[str, float]
     updated_at: datetime
