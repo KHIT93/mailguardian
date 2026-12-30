@@ -315,6 +315,14 @@ def test_the_layout_survives_desktop_outlook(key: str, settings: Settings) -> No
     # The bulletproof button: background on the cell, a block link.
     assert 'bgcolor="#2563eb"' in rendered.html
     assert 'display:block;padding:10px 18px' in rendered.html
+    # v3, from the caniemail findings: Outlook's line-height fix, and
+    # bgcolor attributes beside every CSS background for the webmails
+    # that only honor CSS Level 1 color keywords.
+    assert "mso-line-height-rule:exactly" in rendered.html
+    assert 'bgcolor="#f8fafc"' in rendered.html or 'bgcolor="#e2e8f0"' in rendered.html
+    # word-break is unsupported by a third of clients and buggy in
+    # more — the URLs are short enough to never need it.
+    assert "word-break" not in rendered.html
 
 
 def test_test_message_overrides_keep_the_bodies_agreeing() -> None:

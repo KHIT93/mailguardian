@@ -8,22 +8,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Notification HTML layout, template version 2: table-based and
-  legacy-attribute-backed, replacing the div-based v1 that browser
-  clients rendered fine but desktop Outlook's Word engine did not.
-  The layout is presentation tables end to end — a full-bleed outer
-  table carrying the background (Outlook ignores CSS on body), a
-  centered fixed-width inner table (`width` attribute plus min-width,
-  since Outlook ignores `max-width`), sections as rows spaced by cell
-  padding rather than margins, list items as bordered card cells, a
-  one-pixel divider row, and the action button as a background-colored
-  cell around a display:block link — square corners in Outlook,
-  rounded wherever border-radius is understood. Studied against Odoo
-  20's public email layouts for the technique; every word, color and
-  measurement is MailGuardian's own. Pinned by a parametrized
-  Outlook-compatibility test across the whole catalogue (no divs, no
-  headings, no margin-based spacing, presentation tables, the
-  bulletproof button). The plain-text alternative is unchanged.
+- Notification HTML layout, template version 3 — the caniemail
+  findings on the v2 preview, applied: `mso-line-height-rule:exactly`
+  beside every line-height (Outlook's own prescription for its em/px
+  quirks), `bgcolor` attributes beside every CSS background — the
+  outer table and button already carried them; the digest card cells
+  and the divider row now do too, for the webmails that only honor
+  CSS Level 1 color keywords (GMX, Orange, WEB.DE) — and
+  `word-break:break-word` removed from the visible-URL row: it was
+  the one outright unsupported property in the layout (a third of
+  clients, buggy in more), and the console URLs are short enough to
+  never need it. The remaining caniemail warnings are inherent to any
+  HTML mail (the body element itself, padding-on-cells, the
+  display:block button) and each degrades gracefully. Template
+  version 2, same release: the div-based v1 layout replaced with the
+  table-based, legacy-attribute-backed structure desktop Outlook's
+  Word engine requires — full-bleed outer table carrying the
+  background, centered fixed-width inner table, sections as rows
+  spaced by cell padding, the action button as a background-colored
+  cell around a display:block link. Studied against Odoo 20's public
+  email layouts for the technique; every word, color and measurement
+  is MailGuardian's own. Pinned by a parametrized
+  Outlook-compatibility test across the whole catalogue; the
+  plain-text alternative is unchanged throughout.
 
 ### Added
 

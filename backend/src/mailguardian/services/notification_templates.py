@@ -277,7 +277,7 @@ def _html_rows(blocks: list[Any]) -> str:
             cards = ""
             for entry in content:
                 cards += (
-                    f'<tr><td style="padding:10px 14px;background-color:{_BG};'
+                    f'<tr><td bgcolor="{_BG}" style="padding:10px 14px;background-color:{_BG};'
                     f'border:1px solid {_BORDER};">'
                     f'{_esc(entry).replace(chr(10), "<br>")}</td></tr>'
                     f'<tr><td style="height:8px;font-size:0;line-height:0;">'
@@ -308,8 +308,8 @@ def _render_html(title: str, blocks: list[Any], action_label: str, url: str) -> 
 <body style="margin:0;padding:0;">
 <table {_TABLE_ATTRS} width="100%" bgcolor="{_BG}" style="width:100%;background-color:{_BG};border-collapse:collapse;">
 <tr><td align="center" style="padding:24px 12px;">
-<table {_TABLE_ATTRS} width="{_CONTENT_WIDTH}" style="width:{_CONTENT_WIDTH}px;max-width:{_CONTENT_WIDTH}px;min-width:{_CONTENT_WIDTH}px;border-collapse:collapse;font-family:{_FONT_STACK};color:{_TEXT};font-size:15px;line-height:1.6;">
-<tr><td style="padding:0 0 16px 0;font-size:18px;line-height:1.3;color:{_TEXT_DARK};font-weight:700;">{_esc(title)}</td></tr>
+<table {_TABLE_ATTRS} width="{_CONTENT_WIDTH}" style="width:{_CONTENT_WIDTH}px;max-width:{_CONTENT_WIDTH}px;min-width:{_CONTENT_WIDTH}px;border-collapse:collapse;font-family:{_FONT_STACK};color:{_TEXT};font-size:15px;line-height:1.6;mso-line-height-rule:exactly;">
+<tr><td style="padding:0 0 16px 0;font-size:18px;line-height:1.3;mso-line-height-rule:exactly;color:{_TEXT_DARK};font-weight:700;">{_esc(title)}</td></tr>
 {_html_rows(blocks)}
 <tr><td style="padding:8px 0 0 0;">
 <table {_TABLE_ATTRS}>
@@ -318,10 +318,10 @@ def _render_html(title: str, blocks: list[Any], action_label: str, url: str) -> 
 </td></tr>
 </table>
 </td></tr>
-<tr><td style="padding:8px 0 0 0;font-size:13px;color:{_TEXT_MUTED};word-break:break-word;">{escape(url, quote=True)}</td></tr>
+<tr><td style="padding:8px 0 0 0;font-size:13px;color:{_TEXT_MUTED};">{escape(url, quote=True)}</td></tr>
 <tr><td style="padding:16px 0 0 0;font-size:0;line-height:0;">&nbsp;</td></tr>
-<tr><td height="1" style="height:1px;font-size:0;line-height:0;background-color:{_BORDER};">&nbsp;</td></tr>
-<tr><td style="padding:16px 0 0 0;font-size:12px;color:{_TEXT_MUTED};line-height:1.5;">{_esc(FOOTER)}</td></tr>
+<tr><td height="1" bgcolor="{_BORDER}" style="height:1px;font-size:0;line-height:0;background-color:{_BORDER};">&nbsp;</td></tr>
+<tr><td style="padding:16px 0 0 0;font-size:12px;color:{_TEXT_MUTED};line-height:1.5;mso-line-height-rule:exactly;">{_esc(FOOTER)}</td></tr>
 </table>
 </td></tr>
 </table>
