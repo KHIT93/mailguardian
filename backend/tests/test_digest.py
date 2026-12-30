@@ -235,7 +235,7 @@ def test_weekly_users_due_after_a_week(run_db: RunDb) -> None:
     assert run_digests(run_db, make_settings())["sent"] == 0
 
 
-async def _seed_more(run_db: RunDb) -> None:
+def _seed_more(run_db: RunDb) -> None:
     async def _hold(session: AsyncSession) -> None:
         await seed_held(
             session, recipient="weekly@example.org", sender="new@example.org",
