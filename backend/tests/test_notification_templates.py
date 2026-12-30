@@ -323,6 +323,11 @@ def test_the_layout_survives_desktop_outlook(key: str, settings: Settings) -> No
     # word-break is unsupported by a third of clients and buggy in
     # more — the URLs are short enough to never need it.
     assert "word-break" not in rendered.html
+    # v4: the content table's width comes from the attribute alone;
+    # CSS width, max-width and min-width were the same number, and
+    # max-width/min-width carried not-supported entries.
+    assert "max-width" not in rendered.html
+    assert "min-width" not in rendered.html
 
 
 def test_test_message_overrides_keep_the_bodies_agreeing() -> None:

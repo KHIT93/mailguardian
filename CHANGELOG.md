@@ -8,29 +8,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Notification HTML layout, template version 3 — the caniemail
-  findings on the v2 preview, applied: `mso-line-height-rule:exactly`
-  beside every line-height (Outlook's own prescription for its em/px
-  quirks), `bgcolor` attributes beside every CSS background — the
-  outer table and button already carried them; the digest card cells
-  and the divider row now do too, for the webmails that only honor
-  CSS Level 1 color keywords (GMX, Orange, WEB.DE) — and
-  `word-break:break-word` removed from the visible-URL row: it was
-  the one outright unsupported property in the layout (a third of
-  clients, buggy in more), and the console URLs are short enough to
-  never need it. The remaining caniemail warnings are inherent to any
-  HTML mail (the body element itself, padding-on-cells, the
-  display:block button) and each degrades gracefully. Template
-  version 2, same release: the div-based v1 layout replaced with the
-  table-based, legacy-attribute-backed structure desktop Outlook's
-  Word engine requires — full-bleed outer table carrying the
-  background, centered fixed-width inner table, sections as rows
-  spaced by cell padding, the action button as a background-colored
-  cell around a display:block link. Studied against Odoo 20's public
-  email layouts for the technique; every word, color and measurement
-  is MailGuardian's own. Pinned by a parametrized
-  Outlook-compatibility test across the whole catalogue; the
-  plain-text alternative is unchanged throughout.
+- Notification HTML layout, template version 4 — the caniemail
+  findings on the v2 previews, applied and then some:
+  `mso-line-height-rule:exactly` beside every line-height (Outlook's
+  own prescription for its em/px quirks); `bgcolor` attributes beside
+  every CSS background — the digest card cells and the divider row
+  join the outer table and button, for the webmails that only honor
+  CSS Level 1 color keywords (GMX, Orange, WEB.DE);
+  `word-break:break-word` removed from the visible-URL row (the one
+  outright unsupported property in the layout — a third of clients,
+  buggy in more; the console URLs are short enough to never need it);
+  and the content table's redundant CSS width declarations dropped —
+  width, max-width and min-width were all the same number, so the
+  universally honored `width` attribute alone carries it (Odoo's
+  form), removing the max-width and min-width not-supported entries.
+  A bookkeeping correction rides along: the v3 fixes had shipped
+  under a stale version constant, now set straight in v4's history.
+  The remaining caniemail warnings are inherent to any styled HTML
+  mail (the body element itself, padding-on-cells, the display:block
+  button, line-height) and each degrades gracefully — the score
+  measures which CSS features appear, not whether they are mitigated,
+  so ~95% is the practical ceiling. Template version 2, same release:
+  the div-based v1 layout replaced with the table-based,
+  legacy-attribute-backed structure desktop Outlook's Word engine
+  requires — full-bleed outer table carrying the background, centered
+  fixed-width inner table, sections as rows spaced by cell padding,
+  the action button as a background-colored cell around a
+  display:block link. Studied against Odoo 20's public email layouts
+  for the technique; every word, color and measurement is
+  MailGuardian's own. Pinned by a parametrized Outlook-compatibility
+  test across the whole catalogue; the plain-text alternative is
+  unchanged throughout.
 
 ### Added
 

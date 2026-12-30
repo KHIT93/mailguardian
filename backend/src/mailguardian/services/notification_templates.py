@@ -61,17 +61,26 @@ FOOTER = (
 # max-width, background on <body>, margins and div-based layout — so
 # the structure follows the conventions mass-mailers converged on:
 # a full-bleed outer table carrying the background, a centered
-# fixed-width inner table (width attribute, min-width to stop Outlook
-# shrinking it), sections as table rows with padding for spacing, and
+# fixed-width inner table (the width attribute alone — Odoo's form,
+# universally honored), sections as table rows with padding, and
 # a bulletproof button (background on the cell, a display:block link
 # inside). Studied against Odoo 20's public layouts for the technique;
 # every word, color and measurement here is our own. Inline styles
 # only — no remote assets, no <style> blocks some clients drop.
 #
-# Version 2 of every template: the div-based layout of v1 was fine in
-# browsers but fell apart in Outlook; the outbox records this version
-# per sent row (#264).
-_VERSION = 2
+# Version history: v1 was div-based — fine in browsers, broken in
+# Outlook's Word engine. v2 went table-based (studied against Odoo
+# 20's public layouts; every word, color and measurement is our own).
+# v3 applied the caniemail findings on the v2 previews:
+# mso-line-height-rule beside every line-height (Outlook's own
+# prescription), bgcolor attributes on every cell with a background
+# (some webmails only honor CSS Level 1 color keywords), and no
+# word-break (unsupported by a third of clients and buggy in more).
+# v4 drops the redundant CSS width declarations on the content table
+# — width, max-width and min-width were all the same number, and the
+# width attribute alone is the one universally honored source of
+# truth. The outbox records the version per sent row (#264).
+_VERSION = 4
 
 _TABLE_ATTRS = (
     'role="presentation" border="0" cellpadding="0" cellspacing="0"'
@@ -308,7 +317,7 @@ def _render_html(title: str, blocks: list[Any], action_label: str, url: str) -> 
 <body style="margin:0;padding:0;">
 <table {_TABLE_ATTRS} width="100%" bgcolor="{_BG}" style="width:100%;background-color:{_BG};border-collapse:collapse;">
 <tr><td align="center" style="padding:24px 12px;">
-<table {_TABLE_ATTRS} width="{_CONTENT_WIDTH}" style="width:{_CONTENT_WIDTH}px;max-width:{_CONTENT_WIDTH}px;min-width:{_CONTENT_WIDTH}px;border-collapse:collapse;font-family:{_FONT_STACK};color:{_TEXT};font-size:15px;line-height:1.6;mso-line-height-rule:exactly;">
+<table {_TABLE_ATTRS} width="{_CONTENT_WIDTH}" style="border-collapse:collapse;font-family:{_FONT_STACK};color:{_TEXT};font-size:15px;line-height:1.6;mso-line-height-rule:exactly;">
 <tr><td style="padding:0 0 16px 0;font-size:18px;line-height:1.3;mso-line-height-rule:exactly;color:{_TEXT_DARK};font-weight:700;">{_esc(title)}</td></tr>
 {_html_rows(blocks)}
 <tr><td style="padding:8px 0 0 0;">
@@ -670,8 +679,7 @@ def build_test_outbound(
         message.text = text
         message.html = (
             f'<table {_TABLE_ATTRS} width="{_CONTENT_WIDTH}" '
-            f'style="width:{_CONTENT_WIDTH}px;max-width:{_CONTENT_WIDTH}px;'
-            f'min-width:{_CONTENT_WIDTH}px;border-collapse:collapse;'
+            f'style="border-collapse:collapse;'
             f'font-family:{_FONT_STACK};color:{_TEXT};font-size:15px;'
             f'line-height:1.6;">'
             + "".join(
