@@ -6,42 +6,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Changed
-
-- Notification HTML layout, template version 4 — the caniemail
-  findings on the v2 previews, applied and then some:
-  `mso-line-height-rule:exactly` beside every line-height (Outlook's
-  own prescription for its em/px quirks); `bgcolor` attributes beside
-  every CSS background — the digest card cells and the divider row
-  join the outer table and button, for the webmails that only honor
-  CSS Level 1 color keywords (GMX, Orange, WEB.DE);
-  `word-break:break-word` removed from the visible-URL row (the one
-  outright unsupported property in the layout — a third of clients,
-  buggy in more; the console URLs are short enough to never need it);
-  and the content table's redundant CSS width declarations dropped —
-  width, max-width and min-width were all the same number, so the
-  universally honored `width` attribute alone carries it (Odoo's
-  form), removing the max-width and min-width not-supported entries.
-  A bookkeeping correction rides along: the v3 fixes had shipped
-  under a stale version constant, now set straight in v4's history.
-  The remaining caniemail warnings are inherent to any styled HTML
-  mail (the body element itself, padding-on-cells, the display:block
-  button, line-height) and each degrades gracefully — the score
-  measures which CSS features appear, not whether they are mitigated,
-  so ~95% is the practical ceiling. Template version 2, same release:
-  the div-based v1 layout replaced with the table-based,
-  legacy-attribute-backed structure desktop Outlook's Word engine
-  requires — full-bleed outer table carrying the background, centered
-  fixed-width inner table, sections as rows spaced by cell padding,
-  the action button as a background-colored cell around a
-  display:block link. Studied against Odoo 20's public email layouts
-  for the technique; every word, color and measurement is
-  MailGuardian's own. Pinned by a parametrized Outlook-compatibility
-  test across the whole catalogue; the plain-text alternative is
-  unchanged throughout.
-
 ### Added
 
+- The fleet: thin agents and a central console (#240) — the same
+  binary takes an agent role on every extra node, and the database is
+  the bus. An agent is `MG_NODE_ROLE=agent` plus the primary's
+  PostgreSQL coordinates: it serves the milter, tails its own logs and
+  runs exactly its own scheduler rows, hosting that loop inside the
+  milter process (there is no API server on an agent). Scheduler tasks
+  gained a node scope — `(name, node_id)` replaces the global name
+  uniqueness — so the primary's control-plane jobs (outbox, alert and
+  fleet watches, digests, retention, signals) run only on the primary
+  while each node claims its own heartbeat, command poll and log
+  tails. Fleet membership is a deliberate act: an agent refuses to
+  start until its node row exists on the primary and is enabled
+  (`mgctl nodes create <host> --kind agent`; disable is the retire
+  switch), and every message the milter registers now carries its
+  node. The console's Nodes page shows the fleet in each node's own
+  words — kind, version, online/offline/never-seen, and the last
+  heartbeat's services, queue, disk and load — with the register
+  slideover, the enable/disable switch, and per-node queue actions
+  that dispatch instead of executing inline. Dispatch is uniform
+  across the fleet, the primary included: queue management
+  (postsuper hold/release/requeue/delete) and forcing the policy
+  re-render become `node_commands` rows the node's poll claims, runs
+  through the same host-command seam the Dashboard owns, and answers
+  on the row — audited at request time with the operator who asked.
+  `mgctl` grows with it: `nodes list|show` carry the fleet state,
+  `nodes enable|disable|policy-sync`, and `queue … --node <host>` for
+  snapshot views and dispatched actions. Connectivity monitoring
+  completes the staged catalogue: the primary's `fleet.checks` job
+  watches every enabled agent's heartbeat against the grace period
+  (`MG_NODE_OFFLINE_AFTER_SECONDS`, 5 minutes) and raises the
+  `node.offline` notice through the outbox — one when a node goes
+  silent, one when it returns, per-node dedupe threads, quiet for the
+  class toggle and for disabled nodes. Rspamd stays centralized on
+  Redis per the issue's design — agents point at the fleet's Redis
+  and stay thin; the docs describe adding a node end to end
+  (docs/install.md). Verified live against a two-process fleet on a
+  scratch database: the unregistered agent's refusal, the first
+  heartbeat landing on the node row, dispatch round trips, and the
+  primary's own heartbeat — with the agents' honest reds on a machine
+  with no mail core.
 - The quarantine digest (#269) — the notification cluster's last
   class, and the only opt-in one: nothing sends until
   `MG_NOTIFY_DIGEST_ENABLED` is on and a user's effective frequency is
@@ -425,6 +431,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Notification HTML layout, template version 4 — the caniemail
+  findings on the v2 previews, applied and then some:
+  `mso-line-height-rule:exactly` beside every line-height (Outlook's
+  own prescription for its em/px quirks); `bgcolor` attributes beside
+  every CSS background — the digest card cells and the divider row
+  join the outer table and button, for the webmails that only honor
+  CSS Level 1 color keywords (GMX, Orange, WEB.DE);
+  `word-break:break-word` removed from the visible-URL row (the one
+  outright unsupported property in the layout — a third of clients,
+  buggy in more; the console URLs are short enough to never need it);
+  and the content table's redundant CSS width declarations dropped —
+  width, max-width and min-width were all the same number, so the
+  universally honored `width` attribute alone carries it (Odoo's
+  form), removing the max-width and min-width not-supported entries.
+  A bookkeeping correction rides along: the v3 fixes had shipped
+  under a stale version constant, now set straight in v4's history.
+  The remaining caniemail warnings are inherent to any styled HTML
+  mail (the body element itself, padding-on-cells, the display:block
+  button, line-height) and each degrades gracefully — the score
+  measures which CSS features appear, not whether they are mitigated,
+  so ~95% is the practical ceiling. Template version 2, same release:
+  the div-based v1 layout replaced with the table-based,
+  legacy-attribute-backed structure desktop Outlook's Word engine
+  requires — full-bleed outer table carrying the background, centered
+  fixed-width inner table, sections as rows spaced by cell padding,
+  the action button as a background-colored cell around a
+  display:block link. Studied against Odoo 20's public email layouts
+  for the technique; every word, color and measurement is
+  MailGuardian's own. Pinned by a parametrized Outlook-compatibility
+  test across the whole catalogue; the plain-text alternative is
+  unchanged throughout.
 - Form validation is declared, not hand-rolled (#259): zod schemas
   drive `UForm` (which speaks Standard Schema natively) on every form
   with field rules — sign-in and first-run, the allow/block entry

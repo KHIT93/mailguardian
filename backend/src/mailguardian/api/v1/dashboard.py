@@ -3,12 +3,12 @@
 
 Rspamd and Redis are probed through their clients; Postfix and friends
 through the host command seam in ``services/system`` — every command
-runs exec'd (no shell), and tests stub the seam.
+runs exec'd (no shell), and tests stub the seam. The queue parsing and
+postsuper flags live in that seam too, shared with the fleet layer
+(#240).
 """
 
-import json
 import os
-import re
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, status
@@ -34,18 +34,6 @@ from mailguardian.services import system
 from mailguardian.services.rspamd import RspamdError
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
-
-# postsuper management actions, by the Dashboard's name for them.
-QUEUE_ACTIONS: dict[str, list[str]] = {
-    "delete": ["-d"],
-    "hold": ["-h"],
-    "release": ["-H"],
-    "requeue": ["-r"],
-}
-
-# Postfix queue ids are alphanumeric (an optional ! marks a hold);
-# anything else never reaches postsuper.
-QUEUE_ID_PATTERN = re.compile(r"^[A-Za-z0-9!]+$")
 
 
 async def _rspamd_status(rspamd) -> ServiceStatus:  # noqa: ANN001
@@ -113,35 +101,25 @@ async def system_status(
     )
 
 
-def _parse_queue(raw: str) -> list[QueueEntry]:
-    """Parse ``postqueue -j`` output into queue entries."""
-    entries: list[QueueEntry] = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        arrival = item.get("arrival_time")
-        entries.append(
-            QueueEntry(
-                queue_id=str(item.get("queue_id", "")),
-                queue_name=str(item.get("queue_name", "")),
-                arrival_time=datetime.fromtimestamp(float(arrival or 0), tz=UTC),
-                message_size=int(item.get("message_size", 0)),
-                sender=str(item.get("sender", "")),
-                recipients=[
-                    QueueRecipient(
-                        address=str(recipient.get("address", "")),
-                        delay_reason=recipient.get("delay_reason"),
-                    )
-                    for recipient in item.get("recipients", [])
-                ],
-            )
+def _queue_entries(raw: str) -> list[QueueEntry]:
+    """The parsed queue dicts wrapped in the response schema."""
+    return [
+        QueueEntry(
+            queue_id=entry["queue_id"],
+            queue_name=entry["queue_name"],
+            arrival_time=datetime.fromtimestamp(entry["arrival_epoch"], tz=UTC),
+            message_size=entry["message_size"],
+            sender=entry["sender"],
+            recipients=[
+                QueueRecipient(
+                    address=recipient["address"],
+                    delay_reason=recipient.get("delay_reason"),
+                )
+                for recipient in entry["recipients"]
+            ],
         )
-    return entries
+        for entry in system.parse_queue(raw)
+    ]
 
 
 @router.get("/queue")
@@ -151,7 +129,7 @@ async def mail_queue(_admin: AdminUserDep) -> QueuePage:
     result = await system.run_command([settings.postqueue_path, "-j"])
     if result is None:
         return QueuePage(items=[], available=False)
-    return QueuePage(items=_parse_queue(result.output), available=True)
+    return QueuePage(items=_queue_entries(result.output), available=True)
 
 
 @router.post("/queue/{queue_id}/{action}", status_code=status.HTTP_200_OK)
@@ -162,13 +140,13 @@ async def manage_queue_entry(
     session: SessionDep,
 ) -> QueueActionResult:
     """Act on one queued message: delete, hold, release or requeue."""
-    flags = QUEUE_ACTIONS.get(action)
+    flags = system.QUEUE_ACTIONS.get(action)
     if flags is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unknown queue action: {action}",
         )
-    if not QUEUE_ID_PATTERN.match(queue_id):
+    if not system.QUEUE_ID_PATTERN.match(queue_id):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Malformed queue id",

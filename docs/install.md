@@ -123,6 +123,50 @@ Internet ──▶ Postfix (bare metal)
 - **Scheduler jobs** tail the Postfix and Rspamd logs into the Transport
   Log; offsets live in the task payload, so restarts are safe.
 
+## Multi-node: adding a node
+
+The same binary takes an agent role on every extra node — there is no
+separate agent package, and no fat agent: the node's Rspamd keeps its
+own scanning workload while the control plane stays on the primary.
+The database is the bus. An agent serves the milter, tails its own
+logs, and runs exactly its own scheduler rows; everything else (the
+console, the outbox, the alert and fleet watches) stays on the primary.
+
+1. **On the primary**, register the node — the deliberate act that lets
+   the machine join the fleet:
+   ```bash
+   mgctl nodes create mx2.example.org --kind agent
+   ```
+   An agent refuses to start until its row exists and is enabled;
+   `mgctl nodes disable` is the retire switch.
+2. **On the new node**, install Postfix and Rspamd exactly like the
+   primary's bare-metal steps (the installer's Rspamd `local.d` set
+   included), but point Rspamd's `redis.conf` and the backend's
+   `MG_REDIS_URL` at the **fleet Redis** the primary's Rspamd already
+   reads — allow/block lists and Bayes history then stay centralized,
+   which is what keeps the agent thin.
+3. Copy the backend alongside (same version as the primary), and give
+   its `.env` the **primary's PostgreSQL** coordinates:
+   ```
+   MG_NODE_ROLE=agent
+   MG_NODE_NAME=mx2.example.org
+   MG_DATABASE_SERVER=mx1.example.org
+   MG_POSTFIX_LOG_PATH=/var/log/mail.log
+   MG_RSPAMD_LOG_PATH=/var/log/rspamd/rspamd.log
+   ```
+   Do **not** run uvicorn on an agent; the console lives on the
+   primary. `mg-milter` hosts the node's own task loop (heartbeat,
+   command poll, local log tails) in-process.
+4. Start `mg-milter` (its own systemd unit, like the primary's).
+
+From then on the primary's console shows the node — its services,
+queue, disk and load, refreshed on the heartbeat cadence
+(`MG_NODE_HEARTBEAT_INTERVAL_SECONDS`, 60 s). Queue actions and
+forcing the policy re-render dispatch through the node's poll and
+answer on the command row. A node silent past
+`MG_NODE_OFFLINE_AFTER_SECONDS` (5 minutes) raises the `node.offline`
+notice and one more when it returns — see `docs/notifications.md`.
+
 ## Logging
 
 Every MailGuardian process — the API, the milter and `mgctl` — logs

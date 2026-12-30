@@ -33,6 +33,7 @@ const links = computed(() => {
       { label: 'Rules', icon: 'i-lucide-sliders-horizontal', to: '/symbols' },
       { label: 'Domains', icon: 'i-lucide-globe', to: '/domains' },
       { label: 'Users', icon: 'i-lucide-users', to: '/users' },
+      { label: 'Nodes', icon: 'i-lucide-network', to: '/nodes' },
       { label: 'Mail log', icon: 'i-lucide-truck', to: '/transport' },
       { label: 'Notifications', icon: 'i-lucide-bell', to: '/notifications' },
       { label: 'Audit log', icon: 'i-lucide-scroll-text', to: '/audit' },

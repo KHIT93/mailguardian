@@ -25,7 +25,8 @@ result is folded into persistent state:
   the intended value, a channel with no mail stack and no database in
   the way.
 
-Node-offline alerts stay with the multi-node work (#240).
+Node-offline alerts live with the fleet layer that owns node state
+(``services/fleet.py``, #240).
 """
 
 import logging

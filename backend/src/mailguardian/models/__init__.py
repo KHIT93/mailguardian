@@ -20,6 +20,7 @@ from mailguardian.models.message import (
     MessageTransportEntry,
 )
 from mailguardian.models.node import Node
+from mailguardian.models.node_command import NodeCommand
 from mailguardian.models.notification import NotificationAttempt
 from mailguardian.models.signal import (
     MessageSignal,
@@ -53,6 +54,7 @@ __all__ = [
     "MessageTransportEntry",
     "MetricThresholds",
     "Node",
+    "NodeCommand",
     "NotificationAttempt",
     "RecoveryCode",
     "SchedulerTask",

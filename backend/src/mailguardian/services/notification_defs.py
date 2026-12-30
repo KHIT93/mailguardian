@@ -103,7 +103,9 @@ CATALOGUE: tuple[NotificationClass, ...] = (
         recipient="Global admins",
         policy="toggleable",
         setting_attr="notify_node_offline_enabled",
-        # Lands with #240 (multi-node); inert until agents exist.
+        # Live (#240): the fleet.checks job watches node heartbeat
+        # stamps — offline past the grace, one notice each way.
+        implemented=True,
     ),
     NotificationClass(
         key="quarantine.digest",

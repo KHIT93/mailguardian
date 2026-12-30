@@ -67,7 +67,14 @@ def test_assemble_raw_reconstructs_message() -> None:
     assert raw.endswith(b"line one\r\nline two\r\n")
 
 
-def run_process(db_url: str, tmp_path: Path, rspamd: Any, message_state: MilterMessageState) -> Any:
+def run_process(
+    db_url: str,
+    tmp_path: Path,
+    rspamd: Any,
+    message_state: MilterMessageState,
+    *,
+    node_id: int | None = None,
+) -> Any:
     settings = Settings(_env_file=None, message_store_dir=str(tmp_path / "store"))
 
     async def main() -> Any:
@@ -79,6 +86,7 @@ def run_process(db_url: str, tmp_path: Path, rspamd: Any, message_state: MilterM
                 settings=settings,
                 rspamd_factory=lambda: rspamd,
                 session_factory=factory,
+                node_id=node_id,
             )
         finally:
             await engine.dispose()
@@ -108,6 +116,50 @@ def test_add_header_verdict_appends_headers(db_url: str, tmp_path: Path) -> None
     response = run_process(db_url, tmp_path, FakeRspamd("add header"), state())
     assert isinstance(response, ppm.Continue)
     assert any(isinstance(m, ppm.AppendHeader) for m in response.manipulations)
+
+
+def test_registered_message_carries_its_node(db_url: str, tmp_path: Path) -> None:
+    """A node's milter registers the message as that node's mail (#240)."""
+    from sqlmodel import select
+
+    from mailguardian.models import Message, Node
+
+    async def seed_node() -> int:
+        engine = create_async_engine(db_url)
+        factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        try:
+            async with factory() as session:
+                node = Node(hostname="mx2.example.org", kind="agent")
+                session.add(node)
+                await session.commit()
+                await session.refresh(node)
+                return node.id
+        finally:
+            await engine.dispose()
+
+    node_id = asyncio.run(seed_node())
+    response = run_process(
+        db_url, tmp_path, FakeRspamd("no action"), state(), node_id=node_id
+    )
+    assert isinstance(response, ppm.Accept)
+
+    async def fetch_message() -> Message:
+        engine = create_async_engine(db_url)
+        factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        try:
+            async with factory() as session:
+                message = (
+                    await session.exec(
+                        select(Message).where(Message.postfix_queue_id == "3F2A1B9C4D5E")
+                    )
+                ).first()
+                assert message is not None
+                return message
+        finally:
+            await engine.dispose()
+
+    message = asyncio.run(fetch_message())
+    assert message.node_id == node_id
 
 
 def test_transient_action_tempfails(db_url: str, tmp_path: Path) -> None:
