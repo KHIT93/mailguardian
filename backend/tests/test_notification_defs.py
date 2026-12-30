@@ -109,17 +109,8 @@ def test_defaults_keep_a_fresh_install_silent() -> None:
 
 def test_what_is_implemented_today() -> None:
     for notification_class in CATALOGUE:
-        if notification_class.key in (
-            "test.message",
-            "security.account_change",
-            "security.signin_alert",
-            "system.alert",
-            "quarantine.digest",
-        ):
-            assert notification_class.implemented is True
-        else:
-            # Only node.offline remains, waiting on #240; until then a
-            # toggle exists but nothing sends.
-            assert notification_class.implemented is False
+        # The whole catalogue has landed its producers: #265, #266,
+        # #267, #269 — and #240 brought the node offline watch.
+        assert notification_class.implemented is True
     # The manual class stays manual.
     assert CATALOGUE_BY_KEY["test.message"].policy == "manual"

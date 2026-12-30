@@ -57,14 +57,14 @@ for confirmation; pass `--yes` / `-y` to skip it.
 | `login`, `logout`, `whoami` | Profile sign-in, sign-out and identity |
 | `tokens list\|create\|revoke` | Long-lived API tokens |
 | `status` | Mail-core service health, versions and load |
-| `queue list\|delete\|hold\|release\|requeue` | Postfix mail queue |
+| `queue list\|delete\|hold\|release\|requeue [--node <host\|uuid>]` | Postfix mail queue — this host's, or a fleet node's snapshot with dispatched actions |
 | `messages list\|show\|download\|preview\|release\|mark-spam\|mark-ham\|resend\|delete` | Messages, quarantine actions, learn feedback |
 | `ingestion list\|show\|create\|run\|enable\|disable\|interval\|offset` | Scheduler and log-ingestion tasks, including byte-offset resets for log replay |
 | `lists list\|add\|remove` | Allow/block list entries (global or per-domain) |
 | `policies list\|show\|set\|delete` | Per-domain thresholds and symbol weights |
 | `domains list\|show\|create\|update\|delete\|members …` | Domains and memberships |
 | `users list\|show\|create\|update\|deactivate\|reset-totp\|reset-passkeys\|domains` | Users |
-| `nodes list\|show\|create` | Registered nodes |
+| `nodes list\|show\|create\|enable\|disable\|policy-sync` | The fleet: registration, heartbeat state, and dispatching the policy re-render |
 | `stats summary\|volumes\|hourly\|verdicts\|domains\|countries\|symbols` | Reports |
 | `audit list` | Audit log |
 | `transport list` | Full processing log |

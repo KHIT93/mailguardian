@@ -5,6 +5,12 @@ runner loop is started by the app lifespan when ``MG_SCHEDULER_ENABLED``
 is true. Phase 1's ingestion jobs, Phase 3's ``signals.run`` state
 maintenance and Phase 4's ``notifications.drain`` outbox job run here.
 
+A task belongs to exactly one runner (#240): rows without ``node_id``
+are the primary's control-plane work; rows carrying a node's id are
+that node's own work, claimed only by the process running as that
+node. Agents host their loop inside the milter process — there is no
+API server to own it there.
+
 A handler may return a dict, which is persisted as the task's new
 payload — that is how stateful jobs (log offsets) survive restarts.
 """
@@ -34,6 +40,7 @@ from mailguardian.runtime import CoreContainer
 from mailguardian.services import (
     alert_engine,
     digest,
+    fleet,
     outbound,
     outbox,
     policy,
@@ -60,17 +67,27 @@ def register(name: str) -> Callable[[Handler], Handler]:
     return decorator
 
 
-async def run_due_tasks(session: AsyncSession) -> int:
-    """Run every enabled task whose next run is due; return how many ran."""
+async def run_due_tasks(
+    session: AsyncSession, node_id: int | None = None
+) -> int:
+    """Run every enabled task this runner owns whose next run is due.
+
+    ``node_id`` is the runner's own scope: ``None`` runs the primary's
+    control-plane tasks (``node_id`` NULL), a set id runs exactly that
+    node's tasks. Returns how many ran.
+    """
     now = utcnow()
-    tasks = (
-        await session.exec(
-            select(SchedulerTask)
-            .where(SchedulerTask.enabled.is_(True))
-            .where(SchedulerTask.next_run_at <= now)
-            .order_by(SchedulerTask.next_run_at)
-        )
-    ).all()
+    query = (
+        select(SchedulerTask)
+        .where(SchedulerTask.enabled.is_(True))
+        .where(SchedulerTask.next_run_at <= now)
+        .order_by(SchedulerTask.next_run_at)
+    )
+    if node_id is None:
+        query = query.where(SchedulerTask.node_id.is_(None))
+    else:
+        query = query.where(SchedulerTask.node_id == node_id)
+    tasks = (await session.exec(query)).all()
     for task in tasks:
         try:
             handler = handlers.get(task.name)
@@ -93,44 +110,88 @@ async def run_due_tasks(session: AsyncSession) -> int:
     return len(tasks)
 
 
-async def ensure_builtin_tasks(session: AsyncSession) -> None:
-    """Create the built-in tasks when their configuration is present."""
+async def ensure_builtin_tasks(session: AsyncSession, node_id: int | None = None) -> None:
+    """Create the built-in tasks when their configuration is present.
+
+    The primary (``node_id`` None) provisions the control-plane jobs;
+    a node provisions its own: heartbeat, command poll and the local
+    log tails. Both run ``node.dispatch`` — dispatch is uniform across
+    the fleet, the primary included, so the console has one path.
+    """
     settings = get_settings()
-    await ensure_task(session, "sessions.cleanup", interval_seconds=3600)
-    # The outbox drain is unconditional: security notices are
-    # always-on (#261), so their queue must always be moving (#264).
-    await ensure_task(session, "notifications.drain", interval_seconds=30)
-    # System checks keep their own memory (#267); notifications
-    # self-gate on the catalogue policy.
+    # Every node reports its own state (#240).
     await ensure_task(
         session,
-        "system.checks",
-        interval_seconds=settings.notify_alert_interval_seconds,
+        "node.heartbeat",
+        interval_seconds=settings.node_heartbeat_interval_seconds,
+        node_id=node_id,
     )
-    # Held mail past retention goes, records and files together (#268).
+    # Every node polls for dispatched commands (#240).
     await ensure_task(
         session,
-        "quarantine.cleanup",
-        interval_seconds=settings.quarantine_cleanup_interval_seconds,
+        "node.dispatch",
+        interval_seconds=settings.node_dispatch_interval_seconds,
+        node_id=node_id,
     )
-    # The digest sweep is cheap when the class is off (#269).
-    await ensure_task(
-        session,
-        "quarantine.digest",
-        interval_seconds=settings.notify_digest_interval_seconds,
-    )
-    if settings.policy_sync_enabled:
+    if node_id is None:
+        await ensure_task(session, "sessions.cleanup", interval_seconds=3600)
+        # The outbox drain is unconditional: security notices are
+        # always-on (#261), so their queue must always be moving (#264).
+        await ensure_task(session, "notifications.drain", interval_seconds=30)
+        # System checks keep their own memory (#267); notifications
+        # self-gate on the catalogue policy.
         await ensure_task(
             session,
-            "policy.sync",
-            interval_seconds=settings.policy_sync_interval_seconds,
+            "system.checks",
+            interval_seconds=settings.notify_alert_interval_seconds,
         )
+        # The fleet's connectivity watch (#240): node stamps in,
+        # node.offline notices out.
+        await ensure_task(
+            session,
+            "fleet.checks",
+            interval_seconds=settings.fleet_checks_interval_seconds,
+        )
+        # Held mail past retention goes, records and files together (#268).
+        await ensure_task(
+            session,
+            "quarantine.cleanup",
+            interval_seconds=settings.quarantine_cleanup_interval_seconds,
+        )
+        # The digest sweep is cheap when the class is off (#269).
+        await ensure_task(
+            session,
+            "quarantine.digest",
+            interval_seconds=settings.notify_digest_interval_seconds,
+        )
+        if settings.policy_sync_enabled:
+            await ensure_task(
+                session,
+                "policy.sync",
+                interval_seconds=settings.policy_sync_interval_seconds,
+            )
+        if settings.geoip_enabled and settings.geoip_license_key:
+            await ensure_task(
+                session,
+                "geoip.update",
+                interval_seconds=settings.geoip_update_interval_seconds,
+            )
+        if settings.signals_enabled:
+            await ensure_task(
+                session,
+                "signals.run",
+                interval_seconds=settings.signals_run_interval_seconds,
+            )
+    # Local log tails: the primary's own when unscoped, a node's own
+    # when scoped — offsets ride per row, so each host resumes where
+    # it stopped.
     if settings.postfix_log_path:
         await ensure_task(
             session,
             "postfix.log_ingest",
             interval_seconds=30,
             payload={"path": settings.postfix_log_path, "offset": 0},
+            node_id=node_id,
         )
     if settings.rspamd_log_path:
         await ensure_task(
@@ -138,18 +199,7 @@ async def ensure_builtin_tasks(session: AsyncSession) -> None:
             "rspamd.log_ingest",
             interval_seconds=30,
             payload={"path": settings.rspamd_log_path, "offset": 0},
-        )
-    if settings.geoip_enabled and settings.geoip_license_key:
-        await ensure_task(
-            session,
-            "geoip.update",
-            interval_seconds=settings.geoip_update_interval_seconds,
-        )
-    if settings.signals_enabled:
-        await ensure_task(
-            session,
-            "signals.run",
-            interval_seconds=settings.signals_run_interval_seconds,
+            node_id=node_id,
         )
 
 
@@ -159,14 +209,25 @@ async def ensure_task(
     *,
     interval_seconds: int,
     payload: dict[str, Any] | None = None,
+    node_id: int | None = None,
 ) -> SchedulerTask:
-    """Return the named task, creating it when missing."""
-    task = (
-        await session.exec(select(SchedulerTask).where(SchedulerTask.name == name))
-    ).first()
+    """Return the named task, creating it when missing.
+
+    A task is identified by (name, node_id): the same handler may run
+    on several nodes, one row each (#240).
+    """
+    query = select(SchedulerTask).where(SchedulerTask.name == name)
+    if node_id is None:
+        query = query.where(SchedulerTask.node_id.is_(None))
+    else:
+        query = query.where(SchedulerTask.node_id == node_id)
+    task = (await session.exec(query)).first()
     if task is None:
         task = SchedulerTask(
-            name=name, interval_seconds=interval_seconds, payload=payload or {}
+            name=name,
+            interval_seconds=interval_seconds,
+            payload=payload or {},
+            node_id=node_id,
         )
         session.add(task)
         await session.commit()
@@ -174,12 +235,12 @@ async def ensure_task(
     return task
 
 
-async def _runner_loop(tick_seconds: int) -> None:
+async def _runner_loop(tick_seconds: int, node_id: int | None = None) -> None:
     while True:
         try:
             async with container_context(CoreContainer):
                 session = await CoreContainer.db_session()
-                await run_due_tasks(session)
+                await run_due_tasks(session, node_id)
         except Exception:  # noqa: BLE001 — the loop must survive DB outages
             logger.exception("Scheduler tick failed")
             _watchdog["failures"] += 1
@@ -231,9 +292,16 @@ async def _database_watchdog_alert(state: str) -> None:
         logger.warning("Database watchdog alert failed", exc_info=True)
 
 
-def start_runner(tick_seconds: int) -> asyncio.Task[None]:
-    """Start the background runner loop; returns the task for cancellation."""
-    return asyncio.create_task(_runner_loop(tick_seconds))
+def start_runner(
+    tick_seconds: int, node_id: int | None = None
+) -> asyncio.Task[None]:
+    """Start the background runner loop; returns the task for cancellation.
+
+    ``node_id`` scopes the loop to one runner's own tasks (#240): the
+    primary's loops leave node rows alone, an agent's loop claims
+    exactly its node's.
+    """
+    return asyncio.create_task(_runner_loop(tick_seconds, node_id))
 
 
 @register("sessions.cleanup")
@@ -380,6 +448,63 @@ async def signals_run(
         )
     finally:
         await controller.aclose()
+
+
+@register("node.heartbeat")
+async def node_heartbeat(
+    session: AsyncSession, _payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Report this node's state to the fleet (#240).
+
+    The node's own snapshot — services, queue, disk, load — lands on
+    its node row with a fresh last_seen_at stamp. The summary is
+    persisted as the task payload.
+    """
+    settings = get_settings()
+    controller = await CoreContainer.rspamd_controller_client()
+    redis = await CoreContainer.redis_client()
+    try:
+        return await fleet.heartbeat(
+            session, settings, rspamd=controller, redis=redis
+        )
+    finally:
+        await controller.aclose()
+        await redis.aclose()
+
+
+@register("node.dispatch")
+async def node_dispatch(
+    session: AsyncSession, _payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Claim and run the commands queued for this node (#240).
+
+    The console writes node_commands rows; this poll executes them
+    through the host-command seam. The summary is persisted as the
+    task payload.
+    """
+    settings = get_settings()
+    redis = await CoreContainer.redis_client()
+    try:
+        return await fleet.poll_commands(session, settings, redis=redis)
+    finally:
+        await redis.aclose()
+
+
+@register("fleet.checks")
+async def fleet_checks(
+    session: AsyncSession, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Watch the fleet's connectivity (#240).
+
+    Every enabled agent's last_seen_at against the grace period: a
+    node going silent raises the node.offline notice, its recovery
+    clears it — one mail each way, through the outbox. The summary is
+    persisted as the task payload.
+    """
+    return {
+        **payload,
+        "last_summary": await fleet.evaluate_nodes(session, get_settings()),
+    }
 
 
 async def _read_new_lines(path: Path, offset: int) -> tuple[list[str], int]:

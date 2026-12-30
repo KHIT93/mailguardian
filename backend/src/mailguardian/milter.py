@@ -13,19 +13,28 @@ enforces the outcome:
   is deferred rather than delivered unscanned)
 
 Run standalone: ``mg-milter`` (after ``mgctl``-style configuration).
+On a node in the agent role (#240) the same process also hosts that
+node's task runner — heartbeat, command poll, local log tails —
+because there is no API process there to own it; the primary's
+control-plane tasks stay with the API's loop.
 """
 
+import asyncio
 import logging
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
 import purepythonmilter as ppm
+from that_depends import container_context
 
 from mailguardian.config import Settings
 from mailguardian.logging import configure_logging
+from mailguardian.models import Node
 from mailguardian.runtime import CoreContainer
+from mailguardian.scheduler import ensure_builtin_tasks, start_runner
 from mailguardian.services import (
+    fleet,
     ingestion,
     signal_defs,  # noqa: F401 — imports register the MVP signals (#238)
     signals,
@@ -80,13 +89,16 @@ async def process_message(
     settings: Settings,
     rspamd_factory: Any,
     session_factory: Any,
+    node_id: int | None = None,
 ) -> Any:
     """One end-of-message decision; returns a purepythonmilter response.
 
     Separated from the protocol layer so the decision path is testable
     without a socket. Rspamd is always consulted: it owns the Verdict,
     including the live allow/block maps it enforces itself. The client
-    is created lazily and closed after use.
+    is created lazily and closed after use. ``node_id`` is this
+    process's own node row (#240) — the message is registered as its
+    mail.
     """
     raw = assemble_raw(state)
 
@@ -130,6 +142,7 @@ async def process_message(
             raw=raw,
             result=result,
             queue_id=state.queue_id,
+            node_id=node_id,
         )
 
         # The Signal Engine's in-line consult (#237): state loaded from
@@ -192,6 +205,7 @@ async def process_with_safety(
     settings: Settings,
     rspamd_factory: Any,
     session_factory: Any,
+    node_id: int | None = None,
 ) -> Any:
     """process_message with the fail-closed wrapper the milter hook needs.
 
@@ -204,6 +218,7 @@ async def process_with_safety(
             settings=settings,
             rspamd_factory=rspamd_factory,
             session_factory=session_factory,
+            node_id=node_id,
         )
     except Exception:
         logger.exception("Milter failed while processing message")
@@ -217,6 +232,7 @@ def build_milter(
     settings: Settings,
     rspamd_factory: Any,
     session_factory: Any,
+    node_id: int | None = None,
 ) -> ppm.PurePythonMilter:
     """Wire the milter app; factories are injectable for tests."""
 
@@ -273,6 +289,7 @@ def build_milter(
             settings=settings,
             rspamd_factory=rspamd_factory,
             session_factory=session_factory,
+            node_id=node_id,
         )
 
     async def on_abort(_cmd: ppm.Abort) -> None:
@@ -293,22 +310,73 @@ def build_milter(
     )
 
 
-def main() -> None:
-    """Milter entry point: serve the configured socket."""
-    configure_logging()
-    settings = CoreContainer.settings.resolve_sync()
+async def _resolve_own_node(settings: Settings) -> Node:
+    """This process's own node row, in a scoped container context.
+
+    A primary upserts its row; an agent must already be registered and
+    enabled on the primary (#240) — the deliberate membership gate.
+    """
+    async with container_context(CoreContainer):
+        session = await CoreContainer.db_session()
+        return await fleet.ensure_own_node(session, settings)
+
+
+async def _serve(settings: Settings) -> None:
+    """Resolve the node, then serve the milter — one event loop."""
+    node = await _resolve_own_node(settings)
     app = build_milter(
         settings=settings,
         rspamd_factory=CoreContainer.rspamd_client.resolve_sync,
         session_factory=CoreContainer.session_factory.resolve_sync(),
+        node_id=node.id,
     )
+    runner: asyncio.Task[None] | None = None
+    if settings.node_role == "agent":
+        # The agent hosts its own task loop (#240): heartbeat, command
+        # poll and local log tails — there is no API process there to
+        # own them, so this process also provisions its own task rows.
+        # The primary's control-plane tasks stay with the API's loop.
+        try:
+            async with container_context(CoreContainer):
+                session = await CoreContainer.db_session()
+                await ensure_builtin_tasks(session, node.id)
+        except Exception:  # noqa: BLE001 — serve mail even when the DB is down
+            logger.warning(
+                "Could not provision node scheduler tasks", exc_info=True
+            )
+        logger.info(
+            "Node %s (agent): hosting the node task runner",
+            node.hostname,
+        )
+        runner = start_runner(settings.scheduler_tick_seconds, node.id)
     logger.info(
-        "MailGuardian milter listening on %s:%s (Rspamd at %s)",
+        "MailGuardian milter listening on %s:%s (Rspamd at %s, node %s)",
         settings.milter_host,
         settings.milter_port,
         settings.rspamd_url,
+        node.hostname,
     )
-    app.run_server(host=settings.milter_host, port=settings.milter_port)
+    try:
+        await app.start_server(host=settings.milter_host, port=settings.milter_port)
+    finally:
+        if runner is not None:
+            runner.cancel()
+
+
+def main() -> None:
+    """Milter entry point: serve the configured socket.
+
+    An agent that is not registered (or is disabled) on the primary
+    refuses to serve with an actionable message — fleet membership is
+    granted, never assumed (#240).
+    """
+    configure_logging()
+    settings = CoreContainer.settings.resolve_sync()
+    try:
+        asyncio.run(_serve(settings))
+    except fleet.NodeRegistrationError as exc:
+        logger.error("Refusing to start: %s", exc)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

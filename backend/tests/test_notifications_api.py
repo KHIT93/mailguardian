@@ -71,17 +71,12 @@ def test_catalogue_lists_every_class_with_its_policy(
     assert by_key["quarantine.digest"]["policy"] == "toggleable"
     assert by_key["quarantine.digest"]["setting"] == "MG_NOTIFY_DIGEST_ENABLED"
     assert by_key["quarantine.digest"]["default_enabled"] is False
-    # Only classes with a producer report active.
+    # Every class has its producer now (#240 closed the last gap);
+    # the digest stays quiet until switched on, but it is not planned.
     assert by_key["test.message"]["status"] == "active"
     assert by_key["test.message"]["policy"] == "manual"
-    for key in CATALOGUE_KEYS - {
-        "test.message",
-        "security.account_change",
-        "security.signin_alert",
-        "system.alert",
-        "quarantine.digest",
-    }:
-        assert by_key[key]["status"] == "planned"
+    for key in CATALOGUE_KEYS:
+        assert by_key[key]["status"] != "planned"
 
 
 def test_catalogue_reflects_the_settings_toggles(

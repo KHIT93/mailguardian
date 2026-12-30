@@ -1044,6 +1044,52 @@ export type MetricThreshold = {
 };
 
 /**
+ * NodeCommandRead
+ *
+ * One dispatched command and how it ended.
+ */
+export type NodeCommandRead = {
+    /**
+     * Uuid
+     */
+    uuid: string;
+    /**
+     * Command
+     */
+    command: string;
+    /**
+     * Payload
+     */
+    payload?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Result
+     */
+    result: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Claimed At
+     */
+    claimed_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+};
+
+/**
  * NodeCreate
  *
  * Payload for registering a new node.
@@ -1072,9 +1118,43 @@ export type NodeCreate = {
 };
 
 /**
+ * NodeQueuePage
+ *
+ * A node's Postfix queue, from its heartbeat snapshot.
+ *
+ * ``available`` is false while the node has not reported a queue
+ * yet; the entries are at most the report cap, with ``depth`` always
+ * the true count.
+ */
+export type NodeQueuePage = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+    /**
+     * Depth
+     */
+    depth?: number;
+    /**
+     * Entries
+     */
+    entries?: Array<{
+        [key: string]: unknown;
+    }>;
+};
+
+/**
  * NodeRead
  *
  * Node representation returned by the API.
+ *
+ * ``last_report`` is the node's own heartbeat snapshot (#240):
+ * services, queue, disk and load as of ``last_seen_at``. A node that
+ * never reported carries an empty report.
  */
 export type NodeRead = {
     /**
@@ -1102,6 +1182,20 @@ export type NodeRead = {
      */
     enabled: boolean;
     /**
+     * Offline
+     */
+    offline: boolean;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string | null;
+    /**
+     * Last Report
+     */
+    last_report?: {
+        [key: string]: unknown;
+    };
+    /**
      * Created At
      */
     created_at: string;
@@ -1109,6 +1203,23 @@ export type NodeRead = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * NodeUpdate
+ *
+ * Mutable node fields — the hostname is the fleet identity, not a
+ * setting; the role is a property of the machine, not of the row.
+ */
+export type NodeUpdate = {
+    /**
+     * Address
+     */
+    address?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
 };
 
 /**
@@ -3454,6 +3565,171 @@ export type GetNodeApiV1NodesNodeUuidGetResponses = {
 };
 
 export type GetNodeApiV1NodesNodeUuidGetResponse = GetNodeApiV1NodesNodeUuidGetResponses[keyof GetNodeApiV1NodesNodeUuidGetResponses];
+
+export type UpdateNodeApiV1NodesNodeUuidPatchData = {
+    body: NodeUpdate;
+    path: {
+        /**
+         * Node Uuid
+         */
+        node_uuid: string;
+    };
+    query?: never;
+    url: '/api/v1/nodes/{node_uuid}';
+};
+
+export type UpdateNodeApiV1NodesNodeUuidPatchErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateNodeApiV1NodesNodeUuidPatchError = UpdateNodeApiV1NodesNodeUuidPatchErrors[keyof UpdateNodeApiV1NodesNodeUuidPatchErrors];
+
+export type UpdateNodeApiV1NodesNodeUuidPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: NodeRead;
+};
+
+export type UpdateNodeApiV1NodesNodeUuidPatchResponse = UpdateNodeApiV1NodesNodeUuidPatchResponses[keyof UpdateNodeApiV1NodesNodeUuidPatchResponses];
+
+export type NodeQueueApiV1NodesNodeUuidQueueGetData = {
+    body?: never;
+    path: {
+        /**
+         * Node Uuid
+         */
+        node_uuid: string;
+    };
+    query?: never;
+    url: '/api/v1/nodes/{node_uuid}/queue';
+};
+
+export type NodeQueueApiV1NodesNodeUuidQueueGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type NodeQueueApiV1NodesNodeUuidQueueGetError = NodeQueueApiV1NodesNodeUuidQueueGetErrors[keyof NodeQueueApiV1NodesNodeUuidQueueGetErrors];
+
+export type NodeQueueApiV1NodesNodeUuidQueueGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: NodeQueuePage;
+};
+
+export type NodeQueueApiV1NodesNodeUuidQueueGetResponse = NodeQueueApiV1NodesNodeUuidQueueGetResponses[keyof NodeQueueApiV1NodesNodeUuidQueueGetResponses];
+
+export type DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostData = {
+    body?: never;
+    path: {
+        /**
+         * Node Uuid
+         */
+        node_uuid: string;
+        /**
+         * Queue Id
+         */
+        queue_id: string;
+        /**
+         * Action
+         */
+        action: string;
+    };
+    query?: never;
+    url: '/api/v1/nodes/{node_uuid}/queue/{queue_id}/{action}';
+};
+
+export type DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostError = DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostErrors[keyof DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostErrors];
+
+export type DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostResponses = {
+    /**
+     * Successful Response
+     */
+    202: NodeCommandRead;
+};
+
+export type DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostResponse = DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostResponses[keyof DispatchQueueActionApiV1NodesNodeUuidQueueQueueIdActionPostResponses];
+
+export type DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostData = {
+    body?: never;
+    path: {
+        /**
+         * Node Uuid
+         */
+        node_uuid: string;
+    };
+    query?: never;
+    url: '/api/v1/nodes/{node_uuid}/policy-sync';
+};
+
+export type DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostError = DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostErrors[keyof DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostErrors];
+
+export type DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostResponses = {
+    /**
+     * Successful Response
+     */
+    202: NodeCommandRead;
+};
+
+export type DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostResponse = DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostResponses[keyof DispatchPolicySyncApiV1NodesNodeUuidPolicySyncPostResponses];
+
+export type ListNodeCommandsApiV1NodesNodeUuidCommandsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Node Uuid
+         */
+        node_uuid: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/nodes/{node_uuid}/commands';
+};
+
+export type ListNodeCommandsApiV1NodesNodeUuidCommandsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListNodeCommandsApiV1NodesNodeUuidCommandsGetError = ListNodeCommandsApiV1NodesNodeUuidCommandsGetErrors[keyof ListNodeCommandsApiV1NodesNodeUuidCommandsGetErrors];
+
+export type ListNodeCommandsApiV1NodesNodeUuidCommandsGetResponses = {
+    /**
+     * Response List Node Commands Api V1 Nodes  Node Uuid  Commands Get
+     *
+     * Successful Response
+     */
+    200: Array<NodeCommandRead>;
+};
+
+export type ListNodeCommandsApiV1NodesNodeUuidCommandsGetResponse = ListNodeCommandsApiV1NodesNodeUuidCommandsGetResponses[keyof ListNodeCommandsApiV1NodesNodeUuidCommandsGetResponses];
 
 export type ListNotificationLogApiV1NotificationsLogGetData = {
     body?: never;

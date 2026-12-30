@@ -102,6 +102,31 @@ class Settings(BaseSettings):
     milter_host: str = "127.0.0.1"
     milter_port: int = 9000
 
+    # Fleet topology (#240): which role this process plays. The primary
+    # owns the console, the control-plane scheduler tasks and the
+    # database; an agent is the same binary scoped to its own node —
+    # milter, heartbeat, command poll, local log ingestion — reporting
+    # through the shared database (the scheduler is the bus). An agent
+    # refuses to start until its node row exists on the primary and is
+    # enabled, so fleet membership stays a deliberate act.
+    node_role: Literal["primary", "agent"] = "primary"
+    # This node's hostname as the fleet knows it; empty means the
+    # machine's own hostname.
+    node_name: str = ""
+    # The node.heartbeat task reports services, queue, disk and load
+    # on this cadence; last_seen_at drives the console and the
+    # offline check.
+    node_heartbeat_interval_seconds: int = 60
+    # How often the node.dispatch task polls for commands the primary
+    # has queued for this node.
+    node_dispatch_interval_seconds: int = 15
+    # A node silent longer than this counts as offline (#261's
+    # node.offline class: a ~5-minute grace, then the notice).
+    node_offline_after_seconds: int = 300
+    # How often the primary's fleet.checks task evaluates node stamps
+    # and raises offline/recovered notices.
+    fleet_checks_interval_seconds: int = 60
+
     # Log ingestion sources (scheduler jobs read these)
     postfix_log_path: str | None = None
     rspamd_log_path: str | None = None
@@ -164,10 +189,10 @@ class Settings(BaseSettings):
 
     # Notification catalogue & opt-in policy (#261): security notices
     # are always on — there is no switch, on purpose; monitoring mail
-    # is toggleable and defaults on, but stays inert until its producer
-    # lands (#267 system alerts, #240 node offline); the digest is the
-    # one opt-in class, off until an admin enables it (#269). Every
-    # class stays silent until a transport and a recipient exist too.
+    # is toggleable and defaults on; the digest is the one opt-in
+    # class, off until an admin enables it (#269). Every class stays
+    # silent until both a class and a delivery transport with a
+    # recipient are configured.
     notify_system_alerts_enabled: bool = True
     notify_node_offline_enabled: bool = True
     notify_digest_enabled: bool = False

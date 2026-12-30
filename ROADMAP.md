@@ -108,9 +108,9 @@ The UI/UX review follow-up, tracked in GitHub issues #250–#257.
 
 ## Phase 4 — Multi-node, packaging, launch
 
-- [ ] Thin agent role of the same binary per extra node; metadata forwarding
+- [x] Thin agent role of the same binary per extra node; metadata forwarding
       and command dispatch via the scheduler; central console shows per-node
-      queue/stats.
+      queue/stats (#240).
 - [x] Setup wizard in the SPA with safe defaults; versioned config +
       Alembic upgrades (#241).
 - [ ] Compose reference topology + images (Postfix documented bare metal).

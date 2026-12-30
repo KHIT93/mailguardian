@@ -18,6 +18,7 @@ from typing import Any
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from mailguardian import __version__
 from mailguardian.config import Settings
 from mailguardian.models import (
     Domain,
@@ -25,6 +26,8 @@ from mailguardian.models import (
     Message,
     MessageScanReport,
     MessageTransportEntry,
+    Node,
+    NodeCommand,
     User,
     UserDomain,
 )
@@ -285,6 +288,120 @@ async def seed_demo_data(
                     is_admin=is_domain_admin,
                 )
             )
+
+    # --- the fleet (#240) ----------------------------------------------------
+    # Three nodes in the states the console must render well — a healthy
+    # primary, an online agent carrying a small queue, and a disabled
+    # agent that went silent — plus the dispatch trail on the agent.
+    if not (await session.exec(select(Node).limit(1))).first():
+        now = utcnow()
+        healthy = {
+            "services": {
+                "postfix": {"up": True, "version": "Postfix 3.9.0"},
+                "rspamd": {"up": True, "version": "Rspamd 3.10.0"},
+                "redis": {"up": True, "version": "8.2.0"},
+                "clamav": {"up": True, "version": "ClamAV 1.4.0"},
+            },
+            "queue": {
+                "depth": 0,
+                "oldest_age_minutes": None,
+                "entries": [],
+            },
+            "disk_percent": 41.3,
+            "load": {"1": 0.42, "5": 0.55, "15": 0.61},
+        }
+        agent_report = {
+            "services": {
+                "postfix": {"up": True, "version": "Postfix 3.9.0"},
+                "rspamd": {"up": True, "version": "Rspamd 3.10.0"},
+                "redis": {"up": True, "version": "8.2.0"},
+                # The awkward one: virus scanning quietly gone.
+                "clamav": {"up": False, "version": None},
+            },
+            "queue": {
+                "depth": 2,
+                "oldest_age_minutes": 34.0,
+                "entries": [
+                    {
+                        "queue_id": "3F2A1B9C4D5E",
+                        "queue_name": "deferred",
+                        "arrival_epoch": 1766000000.5,
+                        "arrival_time": "2025-12-17T09:33:20.500000Z",
+                        "message_size": 2048,
+                        "sender": "spammer@example.net",
+                        "recipients": [
+                            {
+                                "address": "alice@demo.example",
+                                "delay_reason": "connection refused",
+                            }
+                        ],
+                    },
+                    {
+                        "queue_id": "9Z8Y7X!",
+                        "queue_name": "hold",
+                        "arrival_epoch": 1766000100.0,
+                        "arrival_time": "2025-12-17T09:35:00Z",
+                        "message_size": 128,
+                        "sender": "bounce@demo.example",
+                        "recipients": [],
+                    },
+                ],
+            },
+            "disk_percent": 63.7,
+            "load": {"1": 1.18, "5": 0.94, "15": 0.77},
+        }
+        primary = Node(
+            hostname="mx1.demo.example",
+            kind="primary",
+            version=__version__,
+            address="10.0.0.1",
+            last_seen_at=now,
+            last_report={**healthy, "backend_version": __version__},
+        )
+        agent = Node(
+            hostname="mx2.demo.example",
+            kind="agent",
+            version=__version__,
+            address="10.0.0.2",
+            last_seen_at=now - timedelta(seconds=17),
+            last_report={**agent_report, "backend_version": __version__},
+        )
+        gone = Node(
+            hostname="mx3.demo.example",
+            kind="agent",
+            version=__version__,
+            address="10.0.0.3",
+            enabled=False,
+            offline=True,
+            last_seen_at=now - timedelta(hours=3),
+            last_report={**healthy, "backend_version": __version__},
+        )
+        session.add_all([primary, agent, gone])
+        await session.flush()
+        session.add_all(
+            [
+                NodeCommand(
+                    node_id=agent.id,
+                    command="queue.hold",
+                    payload={"queue_id": "3F2A1B9C4D5E"},
+                    status="done",
+                    result="postsuper: 3F2A1B9C4D5E placed on hold",
+                    created_at=now - timedelta(minutes=42),
+                    claimed_at=now - timedelta(minutes=42),
+                    finished_at=now - timedelta(minutes=42),
+                ),
+                NodeCommand(
+                    node_id=agent.id,
+                    command="queue.release",
+                    payload={"queue_id": "9Z8Y7X!"},
+                    status="error",
+                    error="postsuper: 9Z8Y7X!: not in hold state",
+                    created_at=now - timedelta(minutes=31),
+                    claimed_at=now - timedelta(minutes=31),
+                    finished_at=now - timedelta(minutes=31),
+                ),
+            ]
+        )
 
     # --- allow/block entries -------------------------------------------------
     if not (await session.exec(select(ListEntry).limit(1))).first():

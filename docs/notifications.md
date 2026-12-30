@@ -236,7 +236,12 @@ each check keeps persistent state (`system_alert_states`):
   `MG_NOTIFY_ADMIN_RECIPIENTS` so recipients exist without a database
   lookup.
 
-Node-offline alerts follow the multi-node work (#240).
+Node-offline alerts come from the fleet watch (#240): the
+`fleet.checks` scheduler job on the primary compares every enabled
+agent's heartbeat stamp against the grace period
+(`MG_NODE_OFFLINE_AFTER_SECONDS`, 5 minutes by default) and raises one
+`node.offline` notice when a node goes silent, one more when it
+returns — through the outbox like every other monitoring mail.
 
 ## Quarantine retention
 

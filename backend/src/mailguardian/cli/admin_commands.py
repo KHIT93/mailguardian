@@ -389,15 +389,26 @@ def user_domains(user: str = typer.Argument(..., help="User email or UUID")) -> 
     )
 
 
+def _node_status(node: dict) -> str:
+    """A node's fleet state in one word (#240)."""
+    if not node.get("enabled"):
+        return "disabled"
+    if node.get("offline"):
+        return "offline"
+    if node.get("last_seen_at"):
+        return "online"
+    return "never seen"
+
+
 @nodes_app.command("list")
 @handle_errors
 def list_nodes() -> None:
-    """List all registered nodes."""
+    """List all registered nodes with their fleet state."""
     with open_client() as client:
         nodes = client.get("/nodes")
     output.print_table(
         "Nodes",
-        ["UUID", "Hostname", "Kind", "Address", "Version", "Enabled", "Created"],
+        ["UUID", "Hostname", "Kind", "Address", "Version", "Status", "Last seen", "Created"],
         [
             (
                 node["uuid"],
@@ -405,7 +416,8 @@ def list_nodes() -> None:
                 node["kind"],
                 node.get("address") or "—",
                 node.get("version") or "—",
-                "yes" if node["enabled"] else "no",
+                _node_status(node),
+                node.get("last_seen_at") or "—",
                 node["created_at"],
             )
             for node in nodes
@@ -418,10 +430,13 @@ def list_nodes() -> None:
 @nodes_app.command("show")
 @handle_errors
 def show_node(node: str = typer.Argument(..., help="Hostname or UUID")) -> None:
-    """Show one node."""
+    """Show one node, with its latest heartbeat snapshot."""
     with open_client() as client:
         found = resolve_node(client, node)
         data = client.get(f"/nodes/{found['uuid']}")
+    report = data.get("last_report") or {}
+    queue = report.get("queue") or {}
+    services = report.get("services") or {}
     output.print_key_values(
         f"Node {data['hostname']}",
         [
@@ -430,6 +445,18 @@ def show_node(node: str = typer.Argument(..., help="Hostname or UUID")) -> None:
             ("Address", data.get("address") or "—"),
             ("Version", data.get("version") or "—"),
             ("Enabled", "yes" if data["enabled"] else "no"),
+            ("Status", _node_status(data)),
+            ("Last seen", data.get("last_seen_at") or "—"),
+            ("Queue depth", queue.get("depth", "—")),
+            ("Oldest queue entry", f"{queue.get('oldest_age_minutes')} min"
+                if queue.get("oldest_age_minutes") is not None else "—"),
+            ("Disk", f"{report.get('disk_percent')}%" if report else "—"),
+            ("Load (1/5/15)", " / ".join(str(v) for v in (report.get("load") or {}).values())
+                if report else "—"),
+            ("Services", ", ".join(
+                f"{name}:{'up' if state.get('up') else 'down'}"
+                for name, state in services.items()
+            ) or "—"),
             ("Created", data["created_at"]),
             ("Updated", data["updated_at"]),
         ],
@@ -446,7 +473,7 @@ def create_node(
     address: str | None = typer.Option(None, "--address"),
     enabled: bool = typer.Option(True, "--enabled/--disabled"),
 ) -> None:
-    """Register a new node."""
+    """Register a new node — the act that lets a machine join the fleet."""
     with open_client() as client:
         data = client.post(
             "/nodes",
@@ -459,3 +486,45 @@ def create_node(
             },
         )
     output.emit_result(data, f"Registered node {data['hostname']} ({data['uuid']}).")
+
+
+@nodes_app.command("enable")
+@handle_errors
+def enable_node(
+    node: str = typer.Argument(..., help="Hostname or UUID"),
+) -> None:
+    """Re-enable a node: dispatch, offline notices and agent starts."""
+    _set_node_enabled(node, True)
+
+
+@nodes_app.command("disable")
+@handle_errors
+def disable_node(
+    node: str = typer.Argument(..., help="Hostname or UUID"),
+) -> None:
+    """Disable a node: the retire switch — no dispatch, no notices."""
+    _set_node_enabled(node, False)
+
+
+def _set_node_enabled(reference: str, enabled: bool) -> None:
+    with open_client() as client:
+        found = resolve_node(client, reference)
+        data = client.patch(f"/nodes/{found['uuid']}", json_body={"enabled": enabled})
+    state = "enabled" if enabled else "disabled"
+    output.emit_result(data, f"Node {data['hostname']} is {state}.")
+
+
+@nodes_app.command("policy-sync")
+@handle_errors
+def node_policy_sync(
+    node: str = typer.Argument(..., help="Hostname or UUID"),
+) -> None:
+    """Ask a node to re-render the live policy maps (#240)."""
+    with open_client() as client:
+        found = resolve_node(client, node)
+        command = client.post(f"/nodes/{found['uuid']}/policy-sync")
+    output.emit_result(
+        command,
+        f"Dispatched policy re-render to {found['hostname']} "
+        f"(command {command['uuid']}, now {command['status']}).",
+    )
