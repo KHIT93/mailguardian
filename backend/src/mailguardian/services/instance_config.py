@@ -16,18 +16,21 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from mailguardian.models import InstanceConfig
 
 CONFIG_ROW_ID = 1
-CURRENT_CONFIG_VERSION = 2
+CURRENT_CONFIG_VERSION = 3
 
 # The conservative first-run baseline: the additive Signal Engine on,
 # everything that reaches outside the box (GeoIP download, outbound
 # relaying) off until an operator explicitly enables it. Quarantine
 # retention (#268) is the one knob with teeth: held mail the operator
-# has not looked at is deleted after a week.
+# has not looked at is deleted after a week. The digest's default
+# frequency (#269) only matters once MG_NOTIFY_DIGEST_ENABLED turns
+# the class on.
 SAFE_DEFAULTS: dict[str, Any] = {
     "signals_enabled": True,
     "geoip_enabled": False,
     "outbound_enabled": False,
     "quarantine_retention_days": 7,
+    "digest_frequency": "daily",
 }
 
 # {from_version: step} — each step transforms ``values`` into the next
@@ -40,6 +43,12 @@ CONFIG_UPGRADE_STEPS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {
     1: lambda values: {
         **values,
         "quarantine_retention_days": values.get("quarantine_retention_days", 7),
+    },
+    # v2 → v3 (#269): the digest's default frequency, for when the
+    # operator enables the class.
+    2: lambda values: {
+        **values,
+        "digest_frequency": values.get("digest_frequency", "daily"),
     },
 }
 

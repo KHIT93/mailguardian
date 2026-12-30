@@ -251,6 +251,42 @@ The countdown is visible everywhere the mail is: the quarantine list
 and the message detail show when a held message is deleted, and the
 digest (#269) carries it per item.
 
+## The quarantine digest
+
+The most user-visible notification, and the only opt-in one: nothing
+sends until the operator enables the class
+(`MG_NOTIFY_DIGEST_ENABLED=true`) **and** a user's effective frequency
+is daily or weekly.
+
+**Frequency resolves per user, live** — the user's own choice on the
+Account page (`PATCH /auth/me`), else the domain's override (the
+domain policy's `digest_frequency`, via the domain-policies API or
+`mgctl policies set --digest-frequency`), else the instance's default
+(`mgctl digest-frequency <daily|weekly|off>`, default daily). All
+three homes are in the database, so a change applies to the next
+sweep without a restart. The `quarantine.digest` job runs hourly and
+sends every due digest.
+
+**Recipients map to mailboxes, exactly** — a held message belongs to
+the digest of the user whose address is among its recipients.
+Aliases, shared mailboxes and distribution lists are not expanded:
+mail held for an address with no account has no digest recipient.
+
+**No empty digests.** The window is everything held since the user's
+last digest (one period, for the first); a window with nothing new
+sends nothing. The list is capped at twenty items with the overflow
+collapsed into a count, the "Held because" line is the signals' own
+prose (#239), and each item carries its retention countdown (#268).
+The metadata level follows the user's preference — full, sender only,
+or counts only — set on the Account page alongside the frequency.
+
+**Proving it**: the Account page's "Send test digest" button and
+`mgctl notify digest-test <email>` render the user's real digest
+right now — their metadata level, their held mail, the countdown — on
+the `digest:test` thread, which never counts as their last digest, so
+a due one still comes. The test refuses with the actionable reason
+while the class is off.
+
 ## Choosing a transport
 
 `MG_NOTIFY_TRANSPORT` selects one of four delivery paths:

@@ -305,6 +305,13 @@ async def update_profile(
         user.password_hash = hash_password(payload.new_password)
     if payload.name is not None:
         user.name = payload.name
+    # Digest preferences (#269): omitted keeps the current setting; an
+    # explicit null returns to inheriting the effective default.
+    updates = payload.model_fields_set
+    if "digest_frequency" in updates:
+        user.digest_frequency = payload.digest_frequency
+    if "digest_metadata_level" in updates:
+        user.digest_metadata_level = payload.digest_metadata_level
     session.add(user)
     context = security_notices.security_context(request)
     await log_action(

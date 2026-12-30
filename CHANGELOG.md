@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The quarantine digest (#269) — the notification cluster's last
+  class, and the only opt-in one: nothing sends until
+  `MG_NOTIFY_DIGEST_ENABLED` is on and a user's effective frequency is
+  daily or weekly. Frequency resolves per user, live from the
+  database — the user's choice (Account page, `PATCH /auth/me`),
+  else the domain's override (domain policy `digest_frequency`), else
+  the instance default (`mgctl digest-frequency`, config document
+  v2→v3; default daily) — so changes apply without a restart. The
+  hourly `quarantine.digest` job sends every due digest: the window is
+  everything held since the user's last digest (one period for the
+  first), a user sees only their own held mail, and a window with
+  nothing new sends nothing — no empty digests. Recipients map to
+  mailboxes exactly: aliases, shared mailboxes and distribution lists
+  are not expanded. The list is capped at twenty with the overflow
+  collapsed into a count, metadata follows the user's level (full,
+  sender only, counts only), the "Held because" line is the signals'
+  own prose, and each item carries its retention countdown (#268).
+  The Account page carries the frequency, the metadata level and a
+  "Send test digest" button; `mgctl notify digest-test <email>` does
+  the same for any user — the real shape on a `digest:test` thread
+  that never counts as the user's last digest, refusing with the
+  actionable reason while the class is off.
 - Quarantine retention and cleanup (#268): held mail past retention is
   deleted — unreleased quarantined messages only, never released or
   delivered ones — together with their child records and stored EML

@@ -104,3 +104,20 @@ class AlertSnoozeRequest(BaseModel):
     """Pause one check's reminders until a deadline."""
 
     minutes: int = Field(default=240, ge=1, le=24 * 60 * 7)
+
+
+class DigestTestRequest(BaseModel):
+    """Send one user's digest right now (#269).
+
+    Omitted user_uuid tests the caller's own digest; an administrator
+    may name any user.
+    """
+
+    user_uuid: UUID | None = None
+
+
+class DigestTestResult(BaseModel):
+    """What the test digest rendered, and where it went."""
+
+    recipient: str
+    held: int

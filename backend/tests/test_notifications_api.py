@@ -58,11 +58,15 @@ def test_catalogue_lists_every_class_with_its_policy(
         assert by_key[key]["policy"] == "always-on"
         assert by_key[key]["enabled"] is True
         assert by_key[key]["setting"] is None
-    # Both security notices and the alert engine are live
-    # (#265, #266, #267); the rest are planned.
-    assert by_key["security.account_change"]["status"] == "active"
-    assert by_key["security.signin_alert"]["status"] == "active"
-    assert by_key["system.alert"]["status"] == "active"
+    # Both security notices, the alert engine and the digest are live
+    # (#265–#267, #269); only node.offline remains, waiting on #240.
+    for key in (
+        "security.account_change",
+        "security.signin_alert",
+        "system.alert",
+        "quarantine.digest",
+    ):
+        assert by_key[key]["status"] == "active"
     # The digest: the one opt-in class.
     assert by_key["quarantine.digest"]["policy"] == "toggleable"
     assert by_key["quarantine.digest"]["setting"] == "MG_NOTIFY_DIGEST_ENABLED"
@@ -75,6 +79,7 @@ def test_catalogue_lists_every_class_with_its_policy(
         "security.account_change",
         "security.signin_alert",
         "system.alert",
+        "quarantine.digest",
     }:
         assert by_key[key]["status"] == "planned"
 

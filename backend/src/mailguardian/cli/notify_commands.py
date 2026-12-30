@@ -7,6 +7,7 @@ import typer
 
 from mailguardian.cli import output
 from mailguardian.cli.client import handle_errors, open_client
+from mailguardian.cli.resolvers import resolve_user
 
 notify_app = typer.Typer(help="Inspect notifications and test delivery")
 
@@ -135,6 +136,25 @@ def test(
     output.emit_result(
         data,
         f"Test notification sent to {data['recipient']} via {data['transport']}.",
+    )
+
+
+@notify_app.command("digest-test")
+@handle_errors
+def digest_test(
+    user: str = typer.Argument(
+        ..., help="The user to test (email or UUID) — their digest, rendered now"
+    ),
+) -> None:
+    """Send one user's quarantine digest right now (#269)."""
+    with open_client() as client:
+        user_uuid = resolve_user(client, user)
+        data = client.post(
+            "/notifications/digest/test", json_body={"user_uuid": user_uuid}
+        )
+    output.emit_result(
+        data,
+        f"Test digest for {data['recipient']}: {data['held']} held message(s).",
     )
 
 

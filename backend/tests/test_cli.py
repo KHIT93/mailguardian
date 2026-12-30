@@ -829,6 +829,47 @@ def test_notify_log_lists_the_delivery_log(
     assert "alice@example.org" in human.output
 
 
+def test_notify_digest_test(
+    client: TestClient,
+    run_cli: CliRunner,
+    run_db: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import timedelta
+
+    from mailguardian.api.v1 import notifications as notifications_api
+    from mailguardian.config import Settings as AppSettings
+    from mailguardian.models import Message
+    from mailguardian.utils import utcnow as app_utcnow
+
+    token = bootstrap(client)["token"]
+    write_profile(tmp_path / "cli.toml", token)
+    enabled = AppSettings(_env_file=None, notify_digest_enabled=True)
+    monkeypatch.setattr(notifications_api, "get_settings", lambda: enabled)
+
+    async def _hold(session: Any) -> None:
+        session.add(
+            Message(
+                verdict="quarantine",
+                sender="x@example.org",
+                recipients=["root@example.org"],
+                subject="Held",
+                created_at=app_utcnow() - timedelta(hours=1),
+                received_at=app_utcnow() - timedelta(hours=1),
+            )
+        )
+
+    run_db(_hold)
+
+    result = invoke_json(run_cli, "notify", "digest-test", "root@example.org")
+    assert result == {"recipient": "root@example.org", "held": 1}
+
+    human = run_cli.invoke(cli_app, ["notify", "digest-test", "root@example.org"])
+    assert human.exit_code == 0, human.output
+    assert "1 held message" in human.output
+
+
 def test_policies_set_quarantine_retention(
     client: TestClient,
     run_cli: CliRunner,
@@ -911,6 +952,7 @@ def test_notify_test_reports_transport_failures(
         "policy-sync",
         "geoip-update",
         "quarantine-retention",
+        "digest-frequency",
         "seed-demo",
     ],
 )

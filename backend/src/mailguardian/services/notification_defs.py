@@ -116,7 +116,9 @@ CATALOGUE: tuple[NotificationClass, ...] = (
         policy="toggleable",
         setting_attr="notify_digest_enabled",
         default_enabled=False,
-        # Lands with #269; the one opt-in class — off until enabled.
+        # Live (#269): the per-user digest — frequency, metadata level,
+        # no empty sends, retention countdown.
+        implemented=True,
     ),
     NotificationClass(
         key="test.message",
