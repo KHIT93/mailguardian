@@ -739,6 +739,15 @@ def test_notify_transports_and_test_send(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     write_profile(tmp_path / "cli.toml", bootstrap(client)["token"])
+    # A developer's backend/.env may configure a transport (Mailpit for
+    # the preview script); discovery is asserted against the isolated
+    # defaults, not whatever the local machine happens to run.
+    from mailguardian.api.v1 import notifications as notifications_api
+    from mailguardian.config import Settings
+
+    monkeypatch.setattr(
+        notifications_api, "get_settings", lambda: Settings(_env_file=None)
+    )
 
     transports = invoke_json(run_cli, "notify", "transports")
     by_name = {item["name"]: item for item in transports}

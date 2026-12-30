@@ -144,9 +144,18 @@ anywhere but the console. Links point straight at their target page;
 an unauthenticated visit is redirected to sign-in with the target
 remembered, so the link works signed in or not.
 
-**Styling** is inline CSS in the console's palette — no remote
-images, no web fonts, no tracking pixels. A notification renders
-offline and phones home never.
+**Styling** is inline, table-based and legacy-attribute-backed — the
+conventions the mail world converged on for desktop Outlook, whose
+Word engine ignores divs, `max-width`, margins and body CSS. The
+layout is presentation tables end to end: a full-bleed outer table
+carries the background, a centered fixed-width inner table holds the
+content, sections are rows spaced by cell padding, and the action
+button is a background-colored cell around a block link (square in
+Outlook, rounded elsewhere). No remote images, no web fonts, no
+tracking pixels — a notification renders offline and phones home
+never. Each template carries a version so the delivery log can cite
+the exact layout that produced a sent row (v2: the table-based
+Outlook-compatible layout).
 
 **Hostile text** — sender names and subject lines quoted in a digest
 or an alert — is escaped on the way into HTML, whitespace-collapsed on

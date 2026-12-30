@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Notification HTML layout, template version 2: table-based and
+  legacy-attribute-backed, replacing the div-based v1 that browser
+  clients rendered fine but desktop Outlook's Word engine did not.
+  The layout is presentation tables end to end — a full-bleed outer
+  table carrying the background (Outlook ignores CSS on body), a
+  centered fixed-width inner table (`width` attribute plus min-width,
+  since Outlook ignores `max-width`), sections as rows spaced by cell
+  padding rather than margins, list items as bordered card cells, a
+  one-pixel divider row, and the action button as a background-colored
+  cell around a display:block link — square corners in Outlook,
+  rounded wherever border-radius is understood. Studied against Odoo
+  20's public email layouts for the technique; every word, color and
+  measurement is MailGuardian's own. Pinned by a parametrized
+  Outlook-compatibility test across the whole catalogue (no divs, no
+  headings, no margin-based spacing, presentation tables, the
+  bulletproof button). The plain-text alternative is unchanged.
+
 ### Added
 
 - The quarantine digest (#269) — the notification cluster's last

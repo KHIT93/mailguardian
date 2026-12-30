@@ -290,7 +290,31 @@ def test_test_message_renders_through_the_shared_layout() -> None:
     assert message.subject == "MailGuardian: test message"
     assert "delivery transport works" in message.text
     assert f"{CONSOLE}/" in message.html
-    assert message.html is not None and "<h1" in message.html
+    assert message.html is not None and "<table" in message.html
+
+
+@pytest.mark.parametrize("key", sorted(CATALOGUE_BY_KEY))
+def test_the_layout_survives_desktop_outlook(key: str, settings: Settings) -> None:
+    """The Word engine ignores divs, max-width, margins and body CSS.
+
+    The layout is tables all the way down: presentation tables with
+    legacy attributes, a fixed width attribute on the content table,
+    spacing through cell padding, and the button's color on the cell
+    (bgcolor) rather than the link.
+    """
+    rendered = render_notification(key, sample_context(key), settings)
+
+    assert "<div" not in rendered.html
+    assert "<h1" not in rendered.html
+    # No margin-based spacing anywhere except the body reset, which
+    # Outlook ignores anyway and modern clients need.
+    body_reset = '<body style="margin:0;padding:0;">'
+    assert "margin:" not in rendered.html.replace(body_reset, "")
+    assert rendered.html.count('role="presentation"') >= 3
+    assert 'width="560"' in rendered.html
+    # The bulletproof button: background on the cell, a block link.
+    assert 'bgcolor="#2563eb"' in rendered.html
+    assert 'display:block;padding:10px 18px' in rendered.html
 
 
 def test_test_message_overrides_keep_the_bodies_agreeing() -> None:

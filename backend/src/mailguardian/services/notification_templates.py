@@ -56,33 +56,40 @@ FOOTER = (
     "anything."
 )
 
-# Inline styles only (no remote assets, no <style> blocks that some
-# clients drop): the console's palette — blue as the calm action color,
-# slate for text — and the console's type stack where installed.
+# Layout: table-based, with legacy attributes beside the inline styles.
+# Desktop Outlook renders mail with the Word engine — it ignores
+# max-width, background on <body>, margins and div-based layout — so
+# the structure follows the conventions mass-mailers converged on:
+# a full-bleed outer table carrying the background, a centered
+# fixed-width inner table (width attribute, min-width to stop Outlook
+# shrinking it), sections as table rows with padding for spacing, and
+# a bulletproof button (background on the cell, a display:block link
+# inside). Studied against Odoo 20's public layouts for the technique;
+# every word, color and measurement here is our own. Inline styles
+# only — no remote assets, no <style> blocks some clients drop.
+#
+# Version 2 of every template: the div-based layout of v1 was fine in
+# browsers but fell apart in Outlook; the outbox records this version
+# per sent row (#264).
+_VERSION = 2
+
+_TABLE_ATTRS = (
+    'role="presentation" border="0" cellpadding="0" cellspacing="0"'
+)
+# The console's palette — blue as the calm action color, slate for
+# text — and the console's type stack where installed (web fonts are
+# impossible in mail; clients fall back down the stack).
 _FONT_STACK = (
     "'Atkinson Hyperlegible Next', -apple-system, 'Segoe UI', Roboto, "
     "Helvetica, Arial, sans-serif"
 )
-_CONTAINER_STYLE = (
-    "max-width:560px;margin:0 auto;padding:24px;"
-    f"font-family:{_FONT_STACK};color:#334155;font-size:15px;line-height:1.6;"
-)
-_HEADING_STYLE = "margin:0 0 16px;font-size:18px;line-height:1.3;color:#0f172a;"
-_PARAGRAPH_STYLE = "margin:0 0 16px;"
-_LIST_STYLE = "margin:0 0 16px;padding:0;list-style:none;"
-_ITEM_STYLE = (
-    "margin:0 0 12px;padding:10px 14px;background-color:#f8fafc;"
-    "border:1px solid #e2e8f0;border-radius:6px;"
-)
-_BUTTON_STYLE = (
-    "display:inline-block;padding:10px 18px;background-color:#2563eb;"
-    "color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;"
-)
-_URL_STYLE = "margin:8px 0 0;font-size:13px;color:#64748b;word-break:break-all;"
-_FOOTER_STYLE = (
-    "margin:32px 0 0;padding-top:16px;border-top:1px solid #e2e8f0;"
-    "font-size:12px;color:#64748b;"
-)
+_CONTENT_WIDTH = 560
+_BG = "#f8fafc"  # slate-50, the page and the item cards alike
+_TEXT = "#334155"  # slate-700
+_TEXT_DARK = "#0f172a"  # slate-900, the title
+_TEXT_MUTED = "#64748b"  # slate-500
+_BORDER = "#e2e8f0"  # slate-200
+_ACTION = "#2563eb"  # blue-600, the button cell background
 
 
 def _esc(value: Any) -> str:
@@ -257,34 +264,69 @@ def _render_text(title: str, blocks: list[Any], action_label: str, url: str) -> 
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _render_html(title: str, blocks: list[Any], action_label: str, url: str) -> str:
-    """HTML: one shared layout, inline styles, no remote assets."""
-    parts = [f'<h1 style="{_HEADING_STYLE}">{_esc(title)}</h1>']
+def _html_rows(blocks: list[Any]) -> str:
+    """The body blocks as table rows — one row per paragraph, one
+    card table per list, spacing via cell padding (never margins)."""
+    rows: list[str] = []
     for kind, content in blocks:
         if kind == "p":
-            parts.append(f'<p style="{_PARAGRAPH_STYLE}">{_esc(content)}</p>')
-        elif kind == "list":
-            items = "".join(
-                f'<li style="{_ITEM_STYLE}">{_esc(entry).replace("\n", "<br>")}</li>'
-                for entry in content
+            rows.append(
+                f'<tr><td style="padding:0 0 16px 0;">{_esc(content)}</td></tr>'
             )
-            parts.append(f'<ul style="{_LIST_STYLE}">{items}</ul>')
-    # The action is a console visit, never a state change; the URL is
-    # spelled out beside the button (#261: visible console URLs).
-    parts.extend(
-        [
-            f'<p style="margin:24px 0 0;">'
-            f'<a href="{escape(url, quote=True)}" style="{_BUTTON_STYLE}">'
-            f"{_esc(action_label)}</a></p>",
-            f'<p style="{_URL_STYLE}">{escape(url, quote=True)}</p>',
-            f'<p style="{_FOOTER_STYLE}">{_esc(FOOTER)}</p>',
-        ]
-    )
-    return (
-        '<body style="margin:0;padding:0;background-color:#f8fafc;">'
-        f'<div style="{_CONTAINER_STYLE}">{"".join(parts)}</div>'
-        "</body>"
-    )
+        elif kind == "list":
+            cards = ""
+            for entry in content:
+                cards += (
+                    f'<tr><td style="padding:10px 14px;background-color:{_BG};'
+                    f'border:1px solid {_BORDER};">'
+                    f'{_esc(entry).replace(chr(10), "<br>")}</td></tr>'
+                    f'<tr><td style="height:8px;font-size:0;line-height:0;">'
+                    f"&nbsp;</td></tr>"
+                )
+            rows.append(
+                f'<tr><td style="padding:0 0 8px 0;">'
+                f'<table {_TABLE_ATTRS} width="100%" '
+                f'style="width:100%;border-collapse:collapse;">{cards}</table>'
+                f"</td></tr>"
+            )
+    return "".join(rows)
+
+
+def _render_html(title: str, blocks: list[Any], action_label: str, url: str) -> str:
+    """HTML: one shared table layout, inline styles, no remote assets.
+
+    Desktop Outlook renders with the Word engine, so the structure is
+    tables all the way down: a full-bleed outer table carries the
+    background (Outlook ignores CSS on <body>), a centered fixed-width
+    inner table holds the content, sections are rows with padding for
+    spacing, and the button is a background-colored cell around a
+    display:block link — square corners in Outlook, rounded wherever
+    border-radius is understood.
+    """
+    return f"""<html>
+<head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"></head>
+<body style="margin:0;padding:0;">
+<table {_TABLE_ATTRS} width="100%" bgcolor="{_BG}" style="width:100%;background-color:{_BG};border-collapse:collapse;">
+<tr><td align="center" style="padding:24px 12px;">
+<table {_TABLE_ATTRS} width="{_CONTENT_WIDTH}" style="width:{_CONTENT_WIDTH}px;max-width:{_CONTENT_WIDTH}px;min-width:{_CONTENT_WIDTH}px;border-collapse:collapse;font-family:{_FONT_STACK};color:{_TEXT};font-size:15px;line-height:1.6;">
+<tr><td style="padding:0 0 16px 0;font-size:18px;line-height:1.3;color:{_TEXT_DARK};font-weight:700;">{_esc(title)}</td></tr>
+{_html_rows(blocks)}
+<tr><td style="padding:8px 0 0 0;">
+<table {_TABLE_ATTRS}>
+<tr><td bgcolor="{_ACTION}" style="background-color:{_ACTION};border-radius:6px;">
+<a href="{escape(url, quote=True)}" style="display:block;padding:10px 18px;color:#ffffff;text-decoration:none;font-weight:600;">{_esc(action_label)}</a>
+</td></tr>
+</table>
+</td></tr>
+<tr><td style="padding:8px 0 0 0;font-size:13px;color:{_TEXT_MUTED};word-break:break-word;">{escape(url, quote=True)}</td></tr>
+<tr><td style="padding:16px 0 0 0;font-size:0;line-height:0;">&nbsp;</td></tr>
+<tr><td height="1" style="height:1px;font-size:0;line-height:0;background-color:{_BORDER};">&nbsp;</td></tr>
+<tr><td style="padding:16px 0 0 0;font-size:12px;color:{_TEXT_MUTED};line-height:1.5;">{_esc(FOOTER)}</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>"""
 
 
 def _layout(
@@ -310,9 +352,6 @@ def _layout(
 
 
 # --- Per-class renderers -----------------------------------------------------
-
-_VERSION = 1  # bump per class when its wording changes; the outbox records it
-
 
 def _render_test(_context: TestContext, settings: Settings) -> RenderedNotification:
     return _layout(
@@ -629,9 +668,17 @@ def build_test_outbound(
         message.subject = _clean_subject(subject)
     if text is not None:
         message.text = text
-        message.html = "".join(
-            f'<p style="{_PARAGRAPH_STYLE}">{_esc(paragraph)}</p>'
-            for paragraph in re.split(r"\n\s*\n", text)
-            if paragraph
+        message.html = (
+            f'<table {_TABLE_ATTRS} width="{_CONTENT_WIDTH}" '
+            f'style="width:{_CONTENT_WIDTH}px;max-width:{_CONTENT_WIDTH}px;'
+            f'min-width:{_CONTENT_WIDTH}px;border-collapse:collapse;'
+            f'font-family:{_FONT_STACK};color:{_TEXT};font-size:15px;'
+            f'line-height:1.6;">'
+            + "".join(
+                f'<tr><td style="padding:0 0 16px 0;">{_esc(paragraph)}</td></tr>'
+                for paragraph in re.split(r"\n\s*\n", text)
+                if paragraph
+            )
+            + "</table>"
         )
     return message

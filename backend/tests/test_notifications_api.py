@@ -105,9 +105,15 @@ def test_catalogue_reflects_the_settings_toggles(
 
 
 def test_transport_discovery_reports_availability(
-    client: TestClient,
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     token = bootstrap(client)["token"]
+    # A developer's backend/.env may configure a transport (Mailpit for
+    # the preview script); discovery is asserted against the isolated
+    # defaults, not whatever the local machine happens to run.
+    monkeypatch.setattr(
+        notifications_api, "get_settings", lambda: Settings(_env_file=None)
+    )
 
     response = client.get(f"{API}/transports", headers=auth_headers(token))
     assert response.status_code == 200
