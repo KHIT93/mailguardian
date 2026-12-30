@@ -95,12 +95,8 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['requested_by'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index(op.f('ix_node_commands_claimed_at'), 'node_commands', ['claimed_at'], unique=False)
     op.create_index(op.f('ix_node_commands_command'), 'node_commands', ['command'], unique=False)
-    op.create_index(op.f('ix_node_commands_created_at'), 'node_commands', ['created_at'], unique=False)
-    op.create_index(op.f('ix_node_commands_finished_at'), 'node_commands', ['finished_at'], unique=False)
     op.create_index(op.f('ix_node_commands_node_id'), 'node_commands', ['node_id'], unique=False)
-    op.create_index(op.f('ix_node_commands_requested_by'), 'node_commands', ['requested_by'], unique=False)
     op.create_index(op.f('ix_node_commands_status'), 'node_commands', ['status'], unique=False)
     op.create_index(op.f('ix_node_commands_uuid'), 'node_commands', ['uuid'], unique=True)
 
@@ -108,12 +104,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index(op.f('ix_node_commands_uuid'), table_name='node_commands')
     op.drop_index(op.f('ix_node_commands_status'), table_name='node_commands')
-    op.drop_index(op.f('ix_node_commands_requested_by'), table_name='node_commands')
     op.drop_index(op.f('ix_node_commands_node_id'), table_name='node_commands')
-    op.drop_index(op.f('ix_node_commands_finished_at'), table_name='node_commands')
-    op.drop_index(op.f('ix_node_commands_created_at'), table_name='node_commands')
     op.drop_index(op.f('ix_node_commands_command'), table_name='node_commands')
-    op.drop_index(op.f('ix_node_commands_claimed_at'), table_name='node_commands')
     op.drop_table('node_commands')
     with op.batch_alter_table("scheduler_tasks") as batch_op:
         batch_op.drop_constraint(
