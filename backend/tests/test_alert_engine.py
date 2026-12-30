@@ -11,6 +11,7 @@ the thing that is down.
 
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -317,6 +318,24 @@ def test_probe_results_drive_the_engine_end_to_end(run_db: RunDb) -> None:
     ]
     oldest = alert_engine._oldest_queue_arrival(entries)
     assert oldest == datetime.fromtimestamp(900, tz=UTC)
+
+
+def test_disk_probe_answers_on_a_fresh_install(
+    run_db: RunDb, tmp_path: Path
+) -> None:
+    """A fresh install has stored no mail, so the message store does not
+    exist — the disk probe creates it and answers instead of crashing
+    the whole checks batch around it (#267 meets the #240 lesson,
+    found by CI on a fresh checkout)."""
+    settings = make_settings(message_store_dir=str(tmp_path / "fresh" / "messages"))
+    assert not (tmp_path / "fresh").exists()
+
+    async def _probe(session: AsyncSession) -> dict[str, bool | None]:
+        return await alert_engine.probe_checks(settings, session)
+
+    results = run_db(_probe)
+    assert "disk.space" in results
+    assert (tmp_path / "fresh" / "messages").is_dir()
 
 
 def test_alert_endpoints_ack_snooze_and_list(client: TestClient) -> None:

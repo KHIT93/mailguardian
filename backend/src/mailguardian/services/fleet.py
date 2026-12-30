@@ -25,10 +25,8 @@ flows down as dispatched commands.
 
 import logging
 import os
-import shutil
 import socket
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from sqlmodel import select
@@ -176,15 +174,12 @@ async def collect_report(
             "entries": entries[:QUEUE_ENTRY_CAP],
         }
 
-    store = Path(settings.message_store_dir).resolve()
-    usage = shutil.disk_usage(store)
-
     load_1, load_5, load_15 = os.getloadavg()
     return {
         "backend_version": __version__,
         "services": services,
         "queue": queue,
-        "disk_percent": round(usage.used * 100 / usage.total, 1),
+        "disk_percent": round(system.disk_percent(settings.message_store_dir), 1),
         "load": {"1": load_1, "5": load_5, "15": load_15},
     }
 

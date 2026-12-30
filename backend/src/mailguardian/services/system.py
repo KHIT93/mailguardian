@@ -12,8 +12,10 @@ import asyncio
 import json
 import logging
 import re
+import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -127,3 +129,17 @@ def oldest_queue_arrival(entries: list[dict]) -> datetime | None:
         if entry.get("arrival_epoch")
     ]
     return min(stamps) if stamps else None
+
+
+def disk_percent(store_dir: str | Path) -> float:
+    """Percent used on the filesystem that holds the message store.
+
+    The store is created lazily — the first stored message makes the
+    directory — so the probe makes it itself: asking about a directory
+    that does not exist yet (a fresh install, a fresh checkout) must
+    answer, not crash the whole report or checks batch around it.
+    """
+    store = Path(store_dir)
+    store.mkdir(parents=True, exist_ok=True)
+    usage = shutil.disk_usage(store)
+    return usage.used * 100 / usage.total

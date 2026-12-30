@@ -30,10 +30,8 @@ Node-offline alerts live with the fleet layer that owns node state
 """
 
 import logging
-import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -191,11 +189,11 @@ async def probe_checks(
                 datetime.now(UTC) - oldest
             ) < timedelta(minutes=settings.notify_alert_queue_age_minutes)
 
-    # Disk: the filesystem holding the message store.
-    store = Path(settings.message_store_dir).resolve()
-    usage = shutil.disk_usage(store)
+    # Disk: the filesystem holding the message store — created on
+    # demand, so the probe answers even before the first stored mail.
     results["disk.space"] = (
-        usage.used * 100 / usage.total < settings.notify_alert_disk_percent
+        system.disk_percent(settings.message_store_dir)
+        < settings.notify_alert_disk_percent
     )
 
     # Database: a trivial round trip — the job could not run without

@@ -397,6 +397,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The disk probe answers on a fresh install: the heartbeat report
+  (#240) and the alert engine's checks (#267) measured the filesystem
+  holding the message store with `shutil.disk_usage`, which raises
+  when the directory does not exist — and it never exists until the
+  first stored message creates it. A fresh checkout (CI found this)
+  or a fresh install before any mail crashed the whole report or
+  checks batch around the probe. The probe now creates the directory
+  itself (the same lazy creation the message store's writers use) and
+  answers; pinned by two fresh-install regression tests.
 - Bulk-deleting a message now removes its transport-log entries before
   the parent row, fixing a foreign-key failure on PostgreSQL when the
   message had relay attempts.

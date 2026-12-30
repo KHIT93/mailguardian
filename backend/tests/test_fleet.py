@@ -9,6 +9,7 @@ Dashboard already owns (#232).
 
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -263,6 +264,29 @@ def test_heartbeat_caps_the_queue_entries(run_db: RunDb) -> None:
     report = get_node(run_db, "mx2.example.org").last_report
     assert report["queue"]["depth"] == fleet.QUEUE_ENTRY_CAP + 25
     assert len(report["queue"]["entries"]) == fleet.QUEUE_ENTRY_CAP
+
+
+@pytest.mark.usefixtures("host_commands")
+def test_heartbeat_answers_on_a_fresh_install(run_db: RunDb, tmp_path: Path) -> None:
+    """A fresh node has stored no mail yet — the message store does not
+    exist, and the heartbeat still reports: the disk probe creates the
+    directory instead of crashing the report around it. (Found by CI,
+    where the checkout has no var/messages.)"""
+    settings = make_settings(
+        node_role="agent",
+        node_name="mx2.example.org",
+        message_store_dir=str(tmp_path / "fresh" / "messages"),
+    )
+    assert not (tmp_path / "fresh").exists()
+
+    async def _seed_and_beat(session: AsyncSession) -> dict[str, Any]:
+        await seed_node(session)
+        return await fleet.heartbeat(session, settings, rspamd=None, redis=None)
+
+    run_db(_seed_and_beat)
+    report = get_node(run_db, "mx2.example.org").last_report
+    assert "disk_percent" in report
+    assert (tmp_path / "fresh" / "messages").is_dir()
 
 
 # --- Dispatch: claim, run, answer -------------------------------------------
