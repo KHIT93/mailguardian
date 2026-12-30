@@ -287,6 +287,20 @@ the `digest:test` thread, which never counts as their last digest, so
 a due one still comes. The test refuses with the actionable reason
 while the class is off.
 
+**Previewing every template**: `backend/scripts/preview_notifications.py`
+renders each catalogue class — and its notable variants, with sample
+data in the demo corpus's own words — and sends it straight through
+the configured transport, bypassing the outbox, so a local sink
+(Mailpit, mailhog) collects the full set for client-compatibility
+checks:
+
+```bash
+cd backend
+uv run python scripts/preview_notifications.py             # send all variants
+uv run python scripts/preview_notifications.py --render    # print, don't send
+uv run python scripts/preview_notifications.py --only quarantine.digest
+```
+
 ## Choosing a transport
 
 `MG_NOTIFY_TRANSPORT` selects one of four delivery paths:
